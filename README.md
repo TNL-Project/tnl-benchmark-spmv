@@ -185,9 +185,11 @@ by scripts working on this table, preferably on its flat form (see
    parses the log files and builds one table for the original and one for
    the transposed matrices, with one row per matrix and one column per
    format, device, launch configuration and metric. It also computes the
-   speed-ups (compared to the vendor library, CSR on the CPU, Hypre,
-   Ginkgo, the non-Binary/non-Symmetric/non-sorted variants and the legacy
-   formats) and the parallel efficiency of the multi-threaded CPU runs.
+   speed-ups (compared to the best result of the vendor library, Hypre
+   and Ginkgo on the same device over all their formats and algorithms,
+   CSR on the CPU with one thread, the non-Binary/non-Symmetric/non-sorted
+   variants and the legacy formats) and the parallel efficiency of the
+   multi-threaded CPU runs.
    Both tables are stored in a binary file, which takes most of the
    processing time:
 
@@ -212,12 +214,12 @@ by scripts working on this table, preferably on its flat form (see
    [TableChecks.py](./scripts/Python/TableChecks.py)): the numbers and the
    sums of the times and the bandwidths in the rows and in the columns of
    the table must agree with the logs, the properties of the matrices too,
-   and each speed-up must be a ratio of two times in the table. The results
+   and each speed-up must be a ratio of two times in the table. The report
+   tells also what each speed-up is computed against and warns about
+   suspicious records in the logs (mixed precisions, a bandwidth which does
+   not agree with the time, matrices with only a few results). The results
    are written to the file given by `--checks-report` (default:
-   `spmv-benchmark-checks.txt`), together with what each speed-up is
-   computed against and with warnings about suspicious records in the logs
-   (mixed precisions, a bandwidth which does not agree with the time,
-   matrices with only a few results). The script prints the errors and the
+   `spmv-benchmark-checks.txt`). The script prints the errors and the
    warnings and returns a nonzero exit code if a check fails, the table is
    stored anyway.
 

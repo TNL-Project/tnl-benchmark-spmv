@@ -23,6 +23,7 @@ import Speedup
 import TableChecks
 from MatrixStatColumns import MATRIX_STAT_COLUMNS
 from VendorLibraries import vendor_format
+from FormatFilters import reference_libraries, reference_library_filter
 from LegacyCounterparts import legacy_counterparts
 from BenchmarkTable import save_tables, export_tables, export_flat_tables, print_formats_and_launch_configs
 
@@ -179,14 +180,16 @@ def add_to_multiindex(mc, format, device, launch_config, launch_configs):
             mc.add_entry([format, device, launch_config, "speed-up", legacy_format])
             #print(f"   >>> {format} {device} {launch_config} speed-up {legacy_format}")
 
-        # Here we add speed-up comparisons with the vendor library of the device
-        # (cusparse on CUDA, hipsparse on HIP), CSR on CPU, Hypre and Ginkgo Libraries
-        vendor = vendor_format(device)
-        if device != "CPU" and format != vendor:
-            for speedup in [vendor, "CSR CPU", "Hypre", "Ginkgo"]:
-                if speedup is not None and speedup != format:
-                    mc.add_entry([format, device, launch_config, "speed-up", speedup])
-                    #print(f"   >>> {format} {device} {launch_config} speed-up {speedup}")
+        # Here we add speed-up comparisons with CSR on CPU and with the best
+        # result of the vendor library of the device (cusparse on CUDA,
+        # hipsparse on HIP), Hypre and Ginkgo, for the formats which are not
+        # of that library (see Speedup.compute_library_speedup())
+        if device != "CPU":
+            if format != vendor_format(device):
+                mc.add_entry([format, device, launch_config, "speed-up", "CSR CPU"])
+            for library in reference_libraries(device):
+                if not reference_library_filter(library, device)(format):
+                    mc.add_entry([format, device, launch_config, "speed-up", library])
         # Add speedup of CSR Light compared to Light SpMV
         if format == "CSR" and launch_config == "Light CSR":
             mc.add_entry([format, device, "Light CSR", "speed-up", "LightSpMV Vector"])

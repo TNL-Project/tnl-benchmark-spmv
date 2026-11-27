@@ -104,6 +104,26 @@ def _library_format_filter(library, csr_only=False):
     return lambda format: (format == library or format.startswith(f"{library} ")) and format != GINKGO_VENDOR_FORMAT
 
 
+def reference_libraries(device):
+    """
+    The libraries the formats on the accelerator `device` are compared with by
+    the speed-ups in the complete table: the vendor library of the device (if
+    known), Hypre and Ginkgo. The speed-up columns are named after them.
+    """
+    vendor = vendor_format(device)
+    return ([vendor] if vendor is not None else []) + ["Hypre", "Ginkgo"]
+
+
+def reference_library_filter(library, device):
+    """
+    Predicate matching the formats of the reference `library` (see
+    reference_libraries()) on `device`, over which its best time is taken.
+    """
+    if library == vendor_format(device):
+        return _vendor_format_filter(device)
+    return _library_format_filter(library)
+
+
 def _best_vendor_time(df, device):
     """
     Per-matrix best time of the vendor library on `device` (best format and

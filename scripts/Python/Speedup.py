@@ -2,6 +2,7 @@ import re
 import sys
 
 from VendorLibraries import vendor_format
+from FormatFilters import _min_time_per_matrix, reference_libraries, reference_library_filter
 
 
 def _missing_columns(df, columns):
@@ -24,6 +25,19 @@ def divide_columns(df, in_colA, in_colB, out_col):
         return
 
     result = df[in_colA] / df[in_colB]
+    df[out_col] = result.replace( [ float( "inf" ), float( "-inf" ) ], float( "nan" ) )
+
+
+def divide_series_by_column(df, series, in_col, out_col):
+    """
+    Compute out_col = series / in_col, where `series` is indexed like df.
+    Division by zero yields NaN. If any of the columns is missing, a warning
+    is printed and nothing is computed.
+    """
+    if _missing_columns(df, [in_col, out_col]):
+        return
+
+    result = series / df[in_col]
     df[out_col] = result.replace( [ float( "inf" ), float( "-inf" ) ], float( "nan" ) )
 
 
@@ -115,61 +129,39 @@ class Speedup:
                         (format, device, launch_config, "speed-up", "CSR CPU"),
                     )
 
-    def compute_vendor_speedup(self):
+    def compute_library_speedup(self):
         """
-        Compute speed-up of particular formats compared to the vendor library on the
-        same accelerator device (cusparse on CUDA, hipsparse on HIP)
+        Compute speed-up of particular formats compared to the best result of
+        the vendor library (cusparse on CUDA, hipsparse on HIP), Hypre and
+        Ginkgo on the same accelerator device, i.e. the minimal time over all
+        formats and launch configs of the library (see
+        reference_library_filter()). The formats of the library itself get no
+        speed-up compared to it.
         """
         for device in self.accelerator_devices:
-            vendor = vendor_format(device)
-            if not (vendor, device) in self.launch_configs:
-                continue
-            for format in self.formats:
-                if format != vendor and (format, device) in self.launch_configs:
+            for reference in reference_libraries(device):
+                library_ok = reference_library_filter(reference, device)
+                best_time = _min_time_per_matrix(self.df, device, library_ok)
+                if best_time is None:
+                    continue
+                for format in self.formats:
+                    if library_ok(format) or (format, device) not in self.launch_configs:
+                        continue
                     for launch_config in self.launch_configs[(format, device)]:
-                        divide_columns(
+                        divide_series_by_column(
                             self.df,
-                            (vendor, device, "Default", "time median", ""),
+                            best_time,
                             (format, device, launch_config, "time median", ""),
-                            (format, device, launch_config, "speed-up", vendor),
+                            (format, device, launch_config, "speed-up", reference),
                         )
 
-    def compute_hypre_and_ginkgo_speedup(self):
+    def compute_libraries_cpu_speedup(self):
         """
-        Compute speed-up of particular formats compared to Hypre and Ginkgo on each accelerator device and CSR on CPU
+        Compute speed-up of TNL CSR compared to Hypre and Ginkgo on the CPU with
+        the same launch config, i.e. the same number of threads
         """
         for ref_format in ["Hypre", "Ginkgo"]:
             if ref_format in self.formats:
-                for device in self.accelerator_devices:
-                    for format in self.formats:
-                        if not format in [vendor_format(device), "CSR", "Ginkgo", "Hypre"]:
-                            if (format, device) in self.launch_configs and (
-                                format,
-                                device,
-                            ) in self.launch_configs:
-                                for launch_config in self.launch_configs[
-                                    (format, device)
-                                ]:
-                                    if (
-                                        ref_format,
-                                        device,
-                                        "Default",
-                                        "time median",
-                                        "",
-                                    ) in self.df.columns:
-                                        divide_columns(
-                                            self.df,
-                                            (ref_format, device, "Default", "time median", ""),
-                                            (format, device, launch_config, "time median", ""),
-                                            (
-                                                format,
-                                                device,
-                                                launch_config,
-                                                "speed-up",
-                                                ref_format,
-                                            ),
-                                        )
-
                 for launch_config in self.launch_configs.get((ref_format, "CPU"), []):
                     divide_columns(
                         self.df,
@@ -277,8 +269,8 @@ class Speedup:
 
         self.compute_cpu_efficiency()
         self.compute_csr_cpu_speedup()
-        self.compute_vendor_speedup()
-        self.compute_hypre_and_ginkgo_speedup()
+        self.compute_library_speedup()
+        self.compute_libraries_cpu_speedup()
         self.compute_csr_light_speedup()
         self.compute_binary_speedup()
         self.compute_symmetric_speedup()
