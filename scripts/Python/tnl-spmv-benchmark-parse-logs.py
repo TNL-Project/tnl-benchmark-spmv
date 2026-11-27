@@ -21,6 +21,7 @@ from TNL.BenchmarkLogs import *
 import MultiindexCreator as mic
 import Speedup
 import TableChecks
+import TableVerification
 from MatrixStatColumns import MATRIX_STAT_COLUMNS
 from VendorLibraries import vendor_format
 from FormatFilters import reference_libraries, reference_library_filter
@@ -108,8 +109,8 @@ def get_arg_parser():
         "--checks-report",
         default="spmv-benchmark-checks.txt",
         metavar="FILE",
-        help="File with the results of the integrity checks of the tables, see TableChecks.py "
-        "(default: spmv-benchmark-checks.txt)",
+        help="File with the results of the integrity checks and the verification of the tables, "
+        "see TableChecks.py and TableVerification.py (default: spmv-benchmark-checks.txt)",
     )
     parser.add_argument(
         "--export",
@@ -811,6 +812,8 @@ def build_tables(args):
         tables[name] = build_table(records, args)
         print(f"Checking the table for the {name} matrices...")
         checks.append(TableChecks.check_table(name, tables[name], records, bandwidth_factor))
+        print(f"Verifying the table for the {name} matrices...")
+        checks.append(TableVerification.verify_table(name, tables[name], records, bandwidth_factor))
     if args.fill_transposed:
         tables["transposed"] = fill_transposed_table(tables["original"], tables["transposed"])
     return tables, checks

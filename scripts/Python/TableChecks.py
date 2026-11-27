@@ -51,8 +51,9 @@ class Checks:
     Collects the results of the checks of one table
     """
 
-    def __init__(self, name):
+    def __init__(self, name, title="Integrity checks"):
         self.name = name
+        self.title = title
         self.lines = []
         self.errors = 0
         self.warnings = 0
@@ -91,7 +92,7 @@ class Checks:
             self.error(message, details)
 
     def report(self):
-        header = f"Integrity checks of the table for the {self.name} matrices: "
+        header = f"{self.title} of the table for the {self.name} matrices: "
         header += f"{self.errors} errors, {self.warnings} warnings"
         return "\n".join([header] + self.lines)
 

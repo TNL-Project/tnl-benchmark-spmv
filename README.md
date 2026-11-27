@@ -189,7 +189,9 @@ by scripts working on this table, preferably on its flat form (see
    and Ginkgo on the same device over all their formats and algorithms,
    CSR on the CPU with one thread, the non-Binary/non-Symmetric/non-sorted
    variants and the legacy formats) and the parallel efficiency of the
-   multi-threaded CPU runs.
+   multi-threaded CPU runs. The exact definitions of all speed-ups are
+   given by `RATIOS` in
+   [TableVerification.py](./scripts/Python/TableVerification.py).
    Both tables are stored in a binary file, which takes most of the
    processing time:
 
@@ -217,11 +219,29 @@ by scripts working on this table, preferably on its flat form (see
    and each speed-up must be a ratio of two times in the table. The report
    tells also what each speed-up is computed against and warns about
    suspicious records in the logs (mixed precisions, a bandwidth which does
-   not agree with the time, matrices with only a few results). The results
-   are written to the file given by `--checks-report` (default:
-   `spmv-benchmark-checks.txt`). The script prints the errors and the
-   warnings and returns a nonzero exit code if a check fails, the table is
-   stored anyway.
+   not agree with the time, matrices with only a few results).
+
+   The tables are also verified (see
+   [TableVerification.py](./scripts/Python/TableVerification.py)): all
+   values are computed once more, independently of the code building the
+   table, directly from the records of the logs. Each record must be in
+   the table exactly once with the same values, and each speed-up and
+   parallel efficiency must agree with its definition in `RATIOS`, with no
+   speed-up missing or undefined. A result of the SpMV differing from the
+   CSR result on the CPU by orders of magnitude more than the other
+   results of the same matrix is reported as a warning.
+
+   The results of both are written to the file given by `--checks-report`
+   (default: `spmv-benchmark-checks.txt`). The script prints the errors and
+   the warnings and returns a nonzero exit code if a check fails, the table
+   is stored anyway.
+
+   The parsing of the logs and the computation of the speed-ups are tested
+   on a small synthetic log with the speed-ups computed by hand
+   ([tests/test_parse_logs.py](./scripts/Python/tests/test_parse_logs.py)),
+   which needs pytest:
+
+       python3 -m pytest scripts/Python/tests
 
    The flat table has one row per matrix, orientation, format, device and
    launch configuration for which there is a result, with the columns
