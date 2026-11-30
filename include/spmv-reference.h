@@ -571,7 +571,8 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
    #ifdef HAVE_GINKGO
    benchmarkGinkgoOnGpu< Real, Devices::Cuda >( benchmark,
                                                 progress,
-                                                gko::CudaExecutor::create( 0, gko_host_exec ),
+                                                // the GPU selected for this MPI rank, not always the first one
+                                                gko::CudaExecutor::create( Backend::getDevice(), gko_host_exec ),
                                                 csrCudaMatrix,
                                                 cudaInVector,
                                                 cudaOutVector,
@@ -754,7 +755,8 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
    #ifdef HAVE_GINKGO
    benchmarkGinkgoOnGpu< Real, Devices::Hip >( benchmark,
                                                progress,
-                                               gko::HipExecutor::create( 0, gko_host_exec ),
+                                               // the GPU selected for this MPI rank, not always the first one
+                                               gko::HipExecutor::create( Backend::getDevice(), gko_host_exec ),
                                                csrHipMatrix,
                                                hipInVector,
                                                hipOutVector,
