@@ -55,8 +55,10 @@ struct LightSpMVBenchmark
                      "The only device type accepted here is TNL::Devices::Host." );
 #ifdef __CUDACC__
       cudaDeviceProp prop;
-      cudaGetDeviceProperties( &prop, 0 );
-      opt._gpus.push_back( make_pair( 0, prop ) );
+      // LightSpMV activates the GPU given here, it must be the one selected for this MPI rank
+      const int gpu = TNL::Backend::getDevice();
+      cudaGetDeviceProperties( &prop, gpu );
+      opt._gpus.push_back( make_pair( gpu, prop ) );
       opt._numGPUs = 1;
       opt._numRows = matrix.getRows();
       opt._numCols = matrix.getColumns();
