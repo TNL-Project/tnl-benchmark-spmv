@@ -187,9 +187,11 @@ by scripts working on this table, preferably on its flat form (see
    format, device, launch configuration and metric. It also computes the
    speed-ups (compared to the best result of the vendor library, Hypre
    and Ginkgo on the same device over all their formats and algorithms,
-   CSR on the CPU with one thread, the non-Binary/non-Symmetric/non-sorted
-   variants and the legacy formats) and the parallel efficiency of the
-   multi-threaded CPU runs. The exact definitions of all speed-ups are
+   CSR on the CPU with one thread and with the best number of threads, the
+   non-Binary/non-Symmetric/non-sorted variants and the legacy formats) and
+   the parallel efficiency of the multi-threaded CPU runs. The number of
+   threads of the best CSR on the CPU of each matrix is stored too. The
+   exact definitions of all speed-ups are
    given by `RATIOS` in
    [TableVerification.py](./scripts/Python/TableVerification.py).
    Both tables are stored in a binary file, which takes most of the
@@ -251,11 +253,14 @@ by scripts working on this table, preferably on its flat form (see
    - the metrics: `time median` (in seconds), `bandwidth` (in TB/s),
      `diff.max` (the difference from the CSR result on the CPU), the
      speed-ups `speed-up vs <reference>` (e.g. `speed-up vs cusparse`,
-     `speed-up vs CSR CPU`, `speed-up vs non-binary`) and, for the
-     multi-threaded CPU runs, `speed-up` and `eff.` compared to one thread,
+     `speed-up vs CSR CPU`, `speed-up vs best CSR CPU`,
+     `speed-up vs non-binary`) and, for the multi-threaded CPU runs,
+     `speed-up` and `eff.` compared to one thread,
    - the properties of the matrix (`rows`, `columns`, `nonzeros`,
      `symmetric`, `structurally symmetric` and the statistics written by
-     `tnl-benchmark-spmv-matrix-info`), repeated on all rows of the matrix.
+     `tnl-benchmark-spmv-matrix-info`) and `best CSR CPU threads`, the
+     number of threads of the best time of CSR on the CPU, repeated on all
+     rows of the matrix.
 
    It can be loaded by `pandas.read_parquet("spmv-table.parquet")`.
 

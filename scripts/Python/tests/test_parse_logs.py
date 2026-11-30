@@ -52,8 +52,10 @@ RESULTS = [
     ("A", "Sorted CSR", "CUDA", "1 TPS", 0.5, 1.0),
     ("A", "BiEllpack", "CUDA", "1 TPS", 1.0, 1.0),
     ("A", "Legacy BiEllpack", "CUDA", "Default", 2.0, 1.0),
-    # matrix B: no libraries
+    # matrix B: only cuSPARSE, its best algorithm is another one than for A
     ("B", "CSR", "CPU", "1 thread", 4.0, 1.0),
+    ("B", "cusparse", "CUDA", "Default", 0.3, 1.0),  # best cuSPARSE
+    ("B", "cusparse", "CUDA", "CSR_ALG2", 0.6, 1.0),
     ("B", "CSR", "CUDA", "1 TPS", 0.5, 1.0),
     ("B", "Sorted CSR", "CUDA", "1 TPS", 0.25, 1.0),
 ]
@@ -126,9 +128,24 @@ EXPECTED = {
     ("A", "Legacy BiEllpack", "CUDA", "Default", "speed-up vs Ginkgo"): 1.2 / 2.0,
     # matrix B
     ("B", "CSR", "CUDA", "1 TPS", "speed-up vs CSR CPU"): 4.0 / 0.5,
+    ("B", "CSR", "CUDA", "1 TPS", "speed-up vs cusparse"): 0.3 / 0.5,
     ("B", "Sorted CSR", "CUDA", "1 TPS", "speed-up vs CSR CPU"): 4.0 / 0.25,
+    ("B", "Sorted CSR", "CUDA", "1 TPS", "speed-up vs cusparse"): 0.3 / 0.25,
     ("B", "Sorted CSR", "CUDA", "1 TPS", "speed-up vs non-sorted"): 0.5 / 0.25,
 }
+
+# The best CSR on the CPU: for the matrix A with 4 threads (2.5 instead of 8.0
+# with one thread), for the matrix B with one thread (4.0). The speed-ups
+# compared to it are those compared to one thread scaled by the ratio.
+BEST_CSR_CPU_THREADS = {"A": 4, "B": 1}
+BEST_CSR_CPU_RATIO = {"A": 2.5 / 8.0, "B": 4.0 / 4.0}
+EXPECTED.update(
+    {
+        (matrix, format, device, launch_config, "speed-up vs best CSR CPU"): value * BEST_CSR_CPU_RATIO[matrix]
+        for (matrix, format, device, launch_config, column), value in list(EXPECTED.items())
+        if column == "speed-up vs CSR CPU"
+    }
+)
 
 MATRICES = {"A": (100, 100, 500), "B": (200, 200, 1000)}
 
@@ -203,6 +220,13 @@ def test_speedups_are_the_expected_ones(built):
     assert not missing, f"missing in the table: {missing}"
     assert not unexpected, f"not expected: {[(key, actual[key]) for key in unexpected]}"
     assert not wrong, f"wrong values: {[(key, actual[key], EXPECTED[key]) for key in wrong]}"
+
+
+def test_best_csr_cpu_threads(built):
+    tables, _, _ = built
+    flat = get_flat_df(tables["original"]["df"], False)
+    actual = flat.groupby("matrix name")["best CSR CPU threads"].agg(set).to_dict()
+    assert actual == {matrix: {threads} for matrix, threads in BEST_CSR_CPU_THREADS.items()}
 
 
 def test_specification_gives_the_expected_speedups(built):

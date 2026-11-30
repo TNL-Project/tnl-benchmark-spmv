@@ -15,7 +15,8 @@ against itself, always in another way than it was computed:
     it was computed from together with the time of the same format, device
     and launch configuration must be one of the times in the table. The times
     found this way are written to the report, which shows what each speed-up
-    is really computed against.
+    is really computed against. The speed-ups compared to the best of several
+    results (e.g. of a library) are computed from another time in each row.
   - the parallel efficiency must be the speed-up divided by the number of
     threads.
 
@@ -236,6 +237,23 @@ def _find_columns(values, implied, skip):
     ]
 
 
+def _find_columns_per_row(values, implied, skip):
+    """
+    Return the indexes of the columns of `values` which agree with `implied`
+    in at least one row, if each row where `implied` is defined agrees with
+    some column, otherwise None. This is the case of the speed-ups compared to
+    the best of several results, which differs from row to row.
+    """
+    valid = np.nonzero(~np.isnan(implied))[0]
+    if (implied[valid] == 0).any():
+        return None
+    close = np.isclose(values[valid, :], implied[valid, None], rtol=REL_TOL, atol=0.0)
+    close[:, skip] = False
+    if not close.any(axis=1).all():
+        return None
+    return list(np.nonzero(close.any(axis=0))[0])
+
+
 def check_speedups(df, checks):
     """
     Check that each speed-up is a ratio of two times (or bandwidths) in the
@@ -292,6 +310,23 @@ def check_speedups(df, checks):
                         other_name = f"{name} of the same format with '{other[2]}'"
                     else:
                         other_name = f"{name} of " + " / ".join(other)
+                    group["definitions"].add(description.format(other=other_name))
+                    found = True
+        if not found:
+            # a speed-up compared to the best of several results (e.g. "best CSR CPU") is computed
+            # from another column in each row
+            columns, index, values = metrics["time"]
+            own = index[column[:3]]
+            for implied, description in [
+                (speedup * values[:, own], "{other} / own time"),
+                (values[:, own] / speedup, "own time / {other}"),
+            ]:
+                matching = _find_columns_per_row(values, implied, own)
+                if matching is not None and not found:
+                    others = ", ".join(" / ".join(columns[j][:3]) for j in matching[:3])
+                    if len(matching) > 3:
+                        others += f" and {len(matching) - 3} more"
+                    other_name = f"the time of one of {others}, depending on the matrix"
                     group["definitions"].add(description.format(other=other_name))
                     found = True
         if not found:

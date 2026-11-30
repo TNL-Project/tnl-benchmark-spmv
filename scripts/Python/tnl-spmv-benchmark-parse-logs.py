@@ -181,13 +181,15 @@ def add_to_multiindex(mc, format, device, launch_config, launch_configs):
             mc.add_entry([format, device, launch_config, "speed-up", legacy_format])
             #print(f"   >>> {format} {device} {launch_config} speed-up {legacy_format}")
 
-        # Here we add speed-up comparisons with CSR on CPU and with the best
-        # result of the vendor library of the device (cusparse on CUDA,
-        # hipsparse on HIP), Hypre and Ginkgo, for the formats which are not
-        # of that library (see Speedup.compute_library_speedup())
+        # Here we add speed-up comparisons with CSR on CPU with one thread and
+        # with the best number of threads, and with the best result of the
+        # vendor library of the device (cusparse on CUDA, hipsparse on HIP),
+        # Hypre and Ginkgo, for the formats which are not of that library (see
+        # Speedup.compute_library_speedup())
         if device != "CPU":
             if format != vendor_format(device):
                 mc.add_entry([format, device, launch_config, "speed-up", "CSR CPU"])
+                mc.add_entry([format, device, launch_config, "speed-up", "best CSR CPU"])
             for library in reference_libraries(device):
                 if not reference_library_filter(library, device)(format):
                     mc.add_entry([format, device, launch_config, "speed-up", library])
@@ -243,6 +245,8 @@ def get_multiindex(input_df, formats, launch_configs, accelerator_devices):
     mc.add_entries([["Matrix name"], ["rows"], ["columns"], ["nonzeros"], ["nonzeros per row"]])
     mc.add_entries([[column] for column in symmetry_columns])
     mc.add_entries([[stat] for stat in MATRIX_STAT_COLUMNS])
+    # filled by Speedup.compute_csr_cpu_speedup()
+    mc.add_entry([Speedup.BEST_CSR_CPU_THREADS[0]])
 
     for format in formats:
         for device in ["CPU"] + accelerator_devices:

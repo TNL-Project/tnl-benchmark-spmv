@@ -1,6 +1,8 @@
 import re
 import sys
 
+import pandas as pd
+
 from VendorLibraries import vendor_format
 from FormatFilters import _min_time_per_matrix, reference_libraries, reference_library_filter
 
@@ -64,6 +66,31 @@ def cpu_threads_count(launch_config):
     return int(match.group(1)) if match else None
 
 
+# The number of threads of the best time of TNL CSR on the CPU of each matrix,
+# the reference of the speed-ups "best CSR CPU"
+BEST_CSR_CPU_THREADS = ("best CSR CPU threads", "", "", "", "")
+
+
+def best_csr_cpu_threads(df):
+    """
+    Per-matrix number of threads of the best time of TNL CSR on the CPU, <NA>
+    for the matrices without any result of it
+    """
+    columns = [
+        column
+        for column in df.columns
+        if column[:2] == ("CSR", "CPU") and column[3] == "time median" and cpu_threads_count(column[2]) is not None
+    ]
+    result = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    if not columns:
+        return result
+    times = df[columns].apply(pd.to_numeric, errors="coerce")
+    known = times.notna().any(axis=1)
+    best = times[known].idxmin(axis=1)
+    result.loc[known] = [cpu_threads_count(column[2]) for column in best]
+    return result
+
+
 def has_single_thread_cpu_run(format, launch_configs):
     """
     Check if the format was run on CPU with one thread, which is the reference
@@ -115,8 +142,11 @@ class Speedup:
     def compute_csr_cpu_speedup(self):
         """
         Compute speed-up of particular formats on accelerators compared to the CSR format
-        on CPU with one thread
+        on CPU with one thread ("CSR CPU") and with the best number of threads
+        ("best CSR CPU"), which is stored in the column BEST_CSR_CPU_THREADS
         """
+        best_csr_cpu_time = _min_time_per_matrix(self.df, "CPU", lambda format: format == "CSR")
+        self.df[BEST_CSR_CPU_THREADS] = best_csr_cpu_threads(self.df)
         for format in self.formats:
             for device in self.accelerator_devices:
                 if format == vendor_format(device) or not (format, device) in self.launch_configs:
@@ -128,6 +158,13 @@ class Speedup:
                         (format, device, launch_config, "time median", ""),
                         (format, device, launch_config, "speed-up", "CSR CPU"),
                     )
+                    if best_csr_cpu_time is not None:
+                        divide_series_by_column(
+                            self.df,
+                            best_csr_cpu_time,
+                            (format, device, launch_config, "time median", ""),
+                            (format, device, launch_config, "speed-up", "best CSR CPU"),
+                        )
 
     def compute_library_speedup(self):
         """

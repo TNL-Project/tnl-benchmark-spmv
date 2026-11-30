@@ -9,6 +9,8 @@ BenchmarkTable.get_flat_df()):
   - every record of the logs is in the table exactly once, with the same
     time, bandwidth and difference from the CSR result on the CPU, and the
     table has no result which is not in the logs.
+  - the number of threads of the best time of TNL CSR on the CPU of each
+    matrix ("best CSR CPU threads") is the one with the minimal time.
   - every speed-up and parallel efficiency, as defined by RATIOS below, has
     the same value in the table, the table has no speed-up which RATIOS do
     not define and no speed-up defined by RATIOS is missing in the table.
@@ -156,6 +158,13 @@ RATIOS = [
         "speed-up vs CSR CPU",
         lambda f, d, l: on_accelerator(d) and f != VENDOR_LIBRARIES.get(d),
         Result(format="CSR", device="CPU", launch_config="1 thread"),
+        SUBJECT,
+    ),
+    Ratio(
+        "accelerator vs. TNL CSR on the CPU with the best number of threads",
+        "speed-up vs best CSR CPU",
+        lambda f, d, l: on_accelerator(d) and f != VENDOR_LIBRARIES.get(d),
+        Best(lambda f: f == "CSR", device="CPU"),
         SUBJECT,
     ),
     Ratio(
@@ -434,6 +443,47 @@ def verify_ratios(flat, results, checks):
         checks.info("The table has no speed-ups")
 
 
+BEST_CSR_CPU_THREADS = "best CSR CPU threads"
+
+
+def verify_best_csr_cpu_threads(flat, results, checks):
+    """
+    The number of threads of the best time of TNL CSR on the CPU of each
+    matrix is one of those with the minimal time in the logs, and it is the
+    same in all rows of the matrix
+    """
+    if BEST_CSR_CPU_THREADS not in flat.columns:
+        checks.error(f"The table has no column '{BEST_CSR_CPU_THREADS}'")
+        return
+    csr = results[(results["format"] == "CSR") & (results["device"] == "CPU")].copy()
+    csr["threads"] = csr["launch config"].map(threads)
+    csr = csr.dropna(subset=["threads", "time median"])
+    best_time = csr.groupby("matrix name")["time median"].transform("min")
+    best = csr[csr["time median"] == best_time].groupby("matrix name")["threads"].agg(set)
+
+    in_table = flat.groupby("matrix name")[BEST_CSR_CPU_THREADS]
+    inconsistent = in_table.nunique(dropna=False)
+    inconsistent = inconsistent[inconsistent > 1].index.to_list()
+    checks.result(
+        bool(inconsistent),
+        f"'{BEST_CSR_CPU_THREADS}' is the same in all rows of each matrix",
+        inconsistent,
+    )
+    wrong = []
+    for matrix, value in in_table.first().items():
+        expected = best.get(matrix)
+        if expected is None:
+            if not pd.isna(value):
+                wrong.append(f"{matrix}: table {value}, no result of CSR on the CPU")
+        elif pd.isna(value) or int(value) not in expected:
+            wrong.append(f"{matrix}: table {value}, expected one of {sorted(int(t) for t in expected)}")
+    checks.result(
+        bool(wrong),
+        f"'{BEST_CSR_CPU_THREADS}' is the number of threads of the best time of CSR on the CPU",
+        wrong,
+    )
+
+
 def verify_diffs(results, checks):
     """
     No result differs from the CSR result on the CPU by orders of magnitude
@@ -470,5 +520,6 @@ def verify_table(name, table, records, bandwidth_factor=1.0):
     results = results[results["matrix name"].isin(flat["matrix name"])].reset_index(drop=True)
     verify_results(flat, results, checks)
     verify_ratios(flat, results, checks)
+    verify_best_csr_cpu_threads(flat, results, checks)
     verify_diffs(results, checks)
     return checks
