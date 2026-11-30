@@ -167,6 +167,20 @@ if [[ -f "$log_file" ]] && [[ "$continue_benchmark" != "yes" ]]; then
     rm -f "$log_file"
 fi
 
+# the logs of the other MPI ranks and the progress of an interrupted matrix belong to the previous run too
+if [[ "$continue_benchmark" != "yes" ]]; then
+    for rank_log in "$log_file".rank*; do
+        if [[ -f "$rank_log" ]]; then
+            echo "WARNING: deleting an existing log file $rank_log."
+            rm -f "$rank_log"
+        fi
+    done
+    if [[ -d "$progress_dir" ]]; then
+        echo "WARNING: deleting the progress files in $progress_dir."
+        find "$progress_dir" -name '*.progress' -type f -delete
+    fi
+fi
+
 if [[ -f "input-files" ]] && [[ "$continue_benchmark" != "yes" ]]; then
     echo "WARNING: deleting an existing list of input files."
     rm -f input-files
