@@ -82,7 +82,7 @@ protected:
    const MatrixType* matrix = nullptr;
 #ifdef __CUDACC__
    cusparseHandle_t* cusparseHandle;
-   cusparseSpMatDescr_t matA;
+   cusparseSpMatDescr_t matA = nullptr;
    TNL::Containers::Array< std::byte, TNL::Devices::Cuda > buffer;
    cusparseSpMVAlg_t algorithm = CUSPARSE_SPMV_ALG_DEFAULT;
 #endif
@@ -104,11 +104,13 @@ public:
 #ifdef __CUDACC__
    ~CusparseSlicedEll()
    {
-      if( this->matrix != nullptr ) {
+      // init() may have failed before creating all descriptors
+      if( this->matA != nullptr )
          cusparseDestroySpMat( this->matA );
+      if( this->vecX != nullptr )
          cusparseDestroyDnVec( this->vecX );
+      if( this->vecY != nullptr )
          cusparseDestroyDnVec( this->vecY );
-      }
    }
 
    template< typename InVector, typename OutVector >
@@ -188,7 +190,7 @@ public:
 
 protected:
 #ifdef __CUDACC__
-   cusparseDnVecDescr_t vecX, vecY;
+   cusparseDnVecDescr_t vecX = nullptr, vecY = nullptr;
 #endif
 };
 
@@ -204,11 +206,13 @@ public:
 #ifdef __CUDACC__
    ~CusparseSlicedEll()
    {
-      if( this->matrix != nullptr ) {
+      // init() may have failed before creating all descriptors
+      if( this->matA != nullptr )
          cusparseDestroySpMat( this->matA );
+      if( this->vecX != nullptr )
          cusparseDestroyDnVec( this->vecX );
+      if( this->vecY != nullptr )
          cusparseDestroyDnVec( this->vecY );
-      }
    }
 
    template< typename InVector, typename OutVector >
@@ -288,7 +292,7 @@ public:
 
 protected:
 #ifdef __CUDACC__
-   cusparseDnVecDescr_t vecX, vecY;
+   cusparseDnVecDescr_t vecX = nullptr, vecY = nullptr;
 #endif
 };
 

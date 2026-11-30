@@ -544,6 +544,9 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
       { "SELL ALG1", CUSPARSE_SPMV_SELL_ALG1 },
    };
    for( const auto& variant : cusparseSlicedEllAlgorithms ) {
+      // cuSPARSE does not accept a slice larger than the number of rows
+      if( slicedEllCudaMatrix.getSegments().getSliceSize() > slicedEllCudaMatrix.getRows() )
+         break;
       if( progress.isDone( getType< Real >(), "cusparse SlicedEll", "CUDA", variant.name ) )
          continue;
       CusparseSlicedEllMatrix cusparseSlicedEllMatrix;
