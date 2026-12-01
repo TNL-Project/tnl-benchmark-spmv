@@ -536,31 +536,38 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
    ////
    // Perform benchmark on CUDA device with cuSPARSE's Sliced ELLPACK format
    //
-   SlicedEllCudaMatrix slicedEllCudaMatrix;
-   slicedEllCudaMatrix = csrHostMatrix;
+   // A failure of this format (e.g. an overflow of the storage size) must not stop the benchmark
+   // of the others.
+   try {
+      SlicedEllCudaMatrix slicedEllCudaMatrix;
+      slicedEllCudaMatrix = csrHostMatrix;
 
-   const CusparseAlgVariant cusparseSlicedEllAlgorithms[] = {
-      { "Default", CUSPARSE_SPMV_ALG_DEFAULT },
-      { "SELL ALG1", CUSPARSE_SPMV_SELL_ALG1 },
-   };
-   for( const auto& variant : cusparseSlicedEllAlgorithms ) {
-      // cuSPARSE does not accept a slice larger than the number of rows
-      if( slicedEllCudaMatrix.getSegments().getSliceSize() > slicedEllCudaMatrix.getRows() )
-         break;
-      if( progress.isDone( getType< Real >(), "cusparse SlicedEll", "CUDA", variant.name ) )
-         continue;
-      CusparseSlicedEllMatrix cusparseSlicedEllMatrix;
-      cusparseSlicedEllMatrix.init( slicedEllCudaMatrix, cudaInVector, cudaOutVector, &cusparseHandle, variant.alg );
-
-      auto spmvCusparseSlicedEll = [ & ]()
-      {
-         cusparseSlicedEllMatrix.vectorProduct( cudaInVector, cudaOutVector );
+      const CusparseAlgVariant cusparseSlicedEllAlgorithms[] = {
+         { "Default", CUSPARSE_SPMV_ALG_DEFAULT },
+         { "SELL ALG1", CUSPARSE_SPMV_SELL_ALG1 },
       };
+      for( const auto& variant : cusparseSlicedEllAlgorithms ) {
+         // cuSPARSE does not accept a slice larger than the number of rows
+         if( slicedEllCudaMatrix.getSegments().getSliceSize() > slicedEllCudaMatrix.getRows() )
+            break;
+         if( progress.isDone( getType< Real >(), "cusparse SlicedEll", "CUDA", variant.name ) )
+            continue;
+         CusparseSlicedEllMatrix cusparseSlicedEllMatrix;
+         cusparseSlicedEllMatrix.init( slicedEllCudaMatrix, cudaInVector, cudaOutVector, &cusparseHandle, variant.alg );
 
-      benchmark.setMetadataElement( { "format", "cusparse SlicedEll" } );
-      benchmark.setMetadataElement( std::make_pair( std::string( "launch cfg." ), variant.name ) );
-      benchmark.time< Devices::Cuda >( resetCudaVectors, "CUDA", spmvCusparseSlicedEll, cudaBenchmarkResults );
-      progress.markDone( getType< Real >(), "cusparse SlicedEll", "CUDA", variant.name );
+         auto spmvCusparseSlicedEll = [ & ]()
+         {
+            cusparseSlicedEllMatrix.vectorProduct( cudaInVector, cudaOutVector );
+         };
+
+         benchmark.setMetadataElement( { "format", "cusparse SlicedEll" } );
+         benchmark.setMetadataElement( std::make_pair( std::string( "launch cfg." ), variant.name ) );
+         benchmark.time< Devices::Cuda >( resetCudaVectors, "CUDA", spmvCusparseSlicedEll, cudaBenchmarkResults );
+         progress.markDone( getType< Real >(), "cusparse SlicedEll", "CUDA", variant.name );
+      }
+   }
+   catch( const std::exception& e ) {
+      std::cerr << "cuSPARSE SlicedEll failed: " << e.what() << std::endl;
    }
 
    #if defined( HAVE_HYPRE ) && defined( HYPRE_USING_CUDA )
