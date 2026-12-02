@@ -129,6 +129,13 @@ benchmarkGinkgoOnGpu( BenchmarkType& benchmark,
       }
       catch( const std::exception& e ) {
          benchmark.addErrorMessage( "Unable to create the Ginkgo matrix: " + String( e.what() ) );
+         // Ginkgo does not clear the error of a failed allocation. TNL would find it after the next
+         // kernel launch and the next format would fail.
+   #if defined( __CUDACC__ )
+         (void) cudaGetLastError();
+   #elif defined( __HIP__ )
+         (void) hipGetLastError();
+   #endif
          return;
       }
       auto spmvGinkgo = [ & ]()
