@@ -623,32 +623,38 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
    // Perform benchmark on CUDA device with LightSpMV as a reference GPU format
    //
    using LightSpMVCSRHostMatrix = TNL::Matrices::SparseMatrix< Real, TNL::Devices::Host, uint32_t >;
-   LightSpMVCSRHostMatrix lightSpMVCSRHostMatrix;
-   lightSpMVCSRHostMatrix = csrHostMatrix;
-   LightSpMVBenchmark< Real > lightSpMVBenchmark( lightSpMVCSRHostMatrix, LightSpMVBenchmarkKernelVector );
-   auto resetLightSpMVVectors = [ & ]()
+   // Each kernel needs its own LightSpMV object, the kernel is given by its class.
+   auto benchmarkLightSpMV = [ & ]( const std::string& format, LightSpMVBenchmarkKernelType kernelType )
    {
-      lightSpMVBenchmark.resetVectors();
-   };
-
-   auto spmvLightSpMV = [ & ]()
-   {
-      lightSpMVBenchmark.vectorProduct();
-   };
-   if( ! progress.isDone( getType< Real >(), "LightSpMV Vector", "CUDA", "Default" ) ) {
-      benchmark.setMetadataElement( { "format", "LightSpMV Vector" } );
+      // skip before paying for the conversion of the matrix and its copy on the GPU, not just before time()
+      if( progress.isDone( getType< Real >(), format, "CUDA", "Default" ) )
+         return;
+      benchmark.setMetadataElement( { "format", format } );
       benchmark.setMetadataElement( { "launch cfg.", "Default" } );
-      benchmark.time< Devices::Cuda >( resetLightSpMVVectors, "CUDA", spmvLightSpMV, cudaBenchmarkResults );
-      progress.markDone( getType< Real >(), "LightSpMV Vector", "CUDA", "Default" );
-   }
-
-   lightSpMVBenchmark.setKernelType( LightSpMVBenchmarkKernelWarp );
-   if( ! progress.isDone( getType< Real >(), "LightSpMV Warp", "CUDA", "Default" ) ) {
-      benchmark.setMetadataElement( { "format", "LightSpMV Warp" } );
-      benchmark.setMetadataElement( { "launch cfg.", "Default" } );
-      benchmark.time< Devices::Cuda >( resetLightSpMVVectors, "CUDA", spmvLightSpMV, cudaBenchmarkResults );
-      progress.markDone( getType< Real >(), "LightSpMV Warp", "CUDA", "Default" );
-   }
+      // A failure of LightSpMV (e.g. not enough memory) must not stop the benchmark of the other formats.
+      try {
+         LightSpMVCSRHostMatrix lightSpMVCSRHostMatrix;
+         lightSpMVCSRHostMatrix = csrHostMatrix;
+         LightSpMVBenchmark< Real > lightSpMVBenchmark( lightSpMVCSRHostMatrix, kernelType );
+         auto resetLightSpMVVectors = [ & ]()
+         {
+            lightSpMVBenchmark.resetVectors();
+         };
+         auto spmvLightSpMV = [ & ]()
+         {
+            lightSpMVBenchmark.vectorProduct();
+         };
+         benchmark.time< Devices::Cuda >( resetLightSpMVVectors, "CUDA", spmvLightSpMV, cudaBenchmarkResults );
+      }
+      catch( const std::exception& e ) {
+         benchmark.addErrorMessage( "Unable to run LightSpMV: " + String( e.what() ) );
+         (void) cudaGetLastError();
+         return;
+      }
+      progress.markDone( getType< Real >(), format, "CUDA", "Default" );
+   };
+   benchmarkLightSpMV( "LightSpMV Vector", LightSpMVBenchmarkKernelVector );
+   benchmarkLightSpMV( "LightSpMV Warp", LightSpMVBenchmarkKernelWarp );
    #endif
 
    cusparseDestroy( cusparseHandle );

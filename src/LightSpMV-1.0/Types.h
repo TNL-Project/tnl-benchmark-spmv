@@ -17,6 +17,8 @@
 #include <sys/time.h>
 #include <vector>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 using namespace std;
 
 /*program version*/
@@ -45,14 +47,23 @@ using namespace std;
 /*maximum number of threads per block*/
 #define MAX_NUM_THREADS_PER_BLOCK			1024
 
-/*error check*/
+/*error check, the benchmark catches the exception and continues with other formats*/
 #define CudaCheckError() __cudaCheckError( __FILE__, __LINE__ )
 inline void __cudaCheckError(const char* file, const int32_t line) {
 	cudaError err = cudaGetLastError();
 	if (cudaSuccess != err) {
+		throw std::runtime_error(string("cudaCheckError() failed at ") + file
+				+ ":" + to_string(line) + " : " + cudaGetErrorString(err));
+	}
+}
+
+/*error check for destructors, which must not throw*/
+#define CudaReportError() __cudaReportError( __FILE__, __LINE__ )
+inline void __cudaReportError(const char* file, const int32_t line) {
+	cudaError err = cudaGetLastError();
+	if (cudaSuccess != err) {
 		cerr << "cudaCheckError() failed at " << file << ":" << line << " : "
 				<< cudaGetErrorString(err) << endl;
-		exit(-1);
 	}
 }
 

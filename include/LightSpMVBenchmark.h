@@ -71,6 +71,53 @@ struct LightSpMVBenchmark
       opt._vectorX = inVector.getData();
       opt._vectorY = outVector.getData();
       opt._formula = 0;
+      // the kernel type is given by the class of the LightSpMV object, it cannot be changed later
+      try {
+         createSpMV( matrix, kernelType );
+      }
+      catch( ... ) {
+         // the destructor is not called when the constructor throws
+         release();
+         throw;
+      }
+#endif
+   }
+
+   void
+   resetVectors()
+   {
+      this->inVectorView = 1.0;
+      this->outVectorView = 0.0;
+   }
+
+   void
+   vectorProduct()
+   {
+#ifdef __CUDACC__
+      this->spmv->spmvKernel();
+      cudaDeviceSynchronize();
+#endif
+   }
+
+   const CudaVectorView&
+   getCudaOutVector()
+   {
+      return this->outVectorView;
+   }
+
+   ~LightSpMVBenchmark()
+   {
+#ifdef __CUDACC__
+      release();
+#endif
+   }
+
+protected:
+#ifdef __CUDACC__
+   template< typename Matrix >
+   void
+   createSpMV( Matrix& matrix, LightSpMVBenchmarkKernelType kernelType )
+   {
       if( std::is_same< Real, float >::value ) {
          if( kernelType == LightSpMVBenchmarkKernelVector )
             this->spmv = new SpMVFloatVector( &opt );
@@ -112,52 +159,23 @@ struct LightSpMVBenchmark
       }
       else
          std::runtime_error( "Unknown real type for LightSpMV." );
-#endif
    }
 
    void
-   setKernelType( LightSpMVBenchmarkKernelType type )
+   release()
    {
-      this->kernelType = type;
-   }
-
-   void
-   resetVectors()
-   {
-      this->inVectorView = 1.0;
-      this->outVectorView = 0.0;
-   }
-
-   void
-   vectorProduct()
-   {
-#ifdef __CUDACC__
-      this->spmv->spmvKernel();
-      cudaDeviceSynchronize();
-#endif
-   }
-
-   const CudaVectorView&
-   getCudaOutVector()
-   {
-      return this->outVectorView;
-   }
-
-   ~LightSpMVBenchmark()
-   {
-#ifdef __CUDACC__
-      if( spmv )
+      if( spmv ) {
          delete spmv;
+         spmv = nullptr;
+      }
+      // the arrays belong to the TNL matrix and vectors, Options must not free them
       opt._rowOffsets = nullptr;
       opt._colIndexValues = nullptr;
       opt._numericalValues = nullptr;
       opt._vectorX = nullptr;
       opt._vectorY = nullptr;
-#endif
    }
 
-protected:
-#ifdef __CUDACC__
    Options opt;
    SpMV* spmv = nullptr;
 #endif

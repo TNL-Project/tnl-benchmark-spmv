@@ -42,16 +42,16 @@ SpMV::~SpMV() {
 
 		/*set device*/
 		cudaSetDevice(_opt->_gpus[i].first);
-		CudaCheckError();
+		CudaReportError();
 
 		cudaStreamDestroy(_streams[i]);
-		CudaCheckError();
+		CudaReportError();
 
 #if defined(FLOAT_USE_TEXTURE_MEMORY) || defined(DOUBLE_USE_TEXTURE_MEMORY)
 		if (_texVectorX[i]) {
 			cudaDestroyTextureObject(_texVectorX[i]);
 		}
-		CudaCheckError();
+		CudaReportError();
 #endif
 	}
 }
@@ -95,7 +95,7 @@ SpMVFloatVector::~SpMVFloatVector() {
 
 		/*select the device*/
 		cudaSetDevice(_opt->_gpus[i].first);
-		CudaCheckError();
+		CudaReportError();
 
 		/*release the resources*/
 		if (_rowOffsets[i]) {
@@ -493,7 +493,7 @@ SpMVDoubleVector::~SpMVDoubleVector() {
 
 		/*select the device*/
 		cudaSetDevice(_opt->_gpus[i].first);
-		CudaCheckError();
+		CudaReportError();
 
 		/*release the resources*/
 		if (_rowOffsets[i]) {
