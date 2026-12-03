@@ -96,10 +96,10 @@ private:
 template< typename ProcessMatrix >
 void
 runOverMatrixList( Config::ParameterContainer& parameters,
-                    const std::string& listFile,
-                    const std::string& basePath,
-                    const std::string& progressDir,
-                    ProcessMatrix processMatrix )
+                   const std::string& listFile,
+                   const std::string& basePath,
+                   const std::string& progressDir,
+                   ProcessMatrix processMatrix )
 {
    const int rank = TNL::MPI::GetRank();
    const int worldSize = TNL::MPI::GetSize();
@@ -130,6 +130,7 @@ runOverMatrixList( Config::ParameterContainer& parameters,
       return;
    }
 
+   // worldSize > 1
    while( true ) {
       MatrixList matrixList( listFile );
       if( matrixList.empty() )

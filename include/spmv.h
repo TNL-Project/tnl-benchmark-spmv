@@ -240,6 +240,7 @@ benchmarkSpMVWithDevice( BenchmarkType& benchmark,
 
    for( auto [ launch_config, tag ] : TNL::Algorithms::Segments::reductionLaunchConfigurations( deviceMatrix.getSegments() ) ) {
       const std::string format = applySigmaToFormatName( MatrixInfo< typename DeviceMatrix::Base >::getFormat(), sigma );
+      // This also skips the formats owned by other MPI processes, see BenchmarkProgress::isMine()
       if( progress.isDone( getType< Real >(), format, deviceName, tag ) )
          continue;
       benchmark.setMetadataElement( { "format", format } );
@@ -530,12 +531,6 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
    // no-op for the common single-process case.
    BenchmarkProgress progress( progressDir, matrixName, transposed, TNL::MPI::GetRank(), TNL::MPI::GetSize() );
 
-   ////
-   // Perform benchmark on host with CSR as a reference CPU format
-   //
-   // Matrix dimensions, symmetry and MatrixStatistics are not logged here anymore - they are
-   // written once per matrix by tnl-benchmark-spmv-matrix-info and joined in by "matrix name" (and "transposed")
-   // when the logs are parsed, instead of being repeated on every record of every benchmark binary.
    benchmark.setMetadataColumns( { { "matrix name", matrixName },
                                    { "transposed", transposed ? "true" : "false" },
                                    { "precision", getType< Real >() },
@@ -543,6 +538,8 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
                                    { "format", "" },
                                    { "launch cfg.", "" } } );
 
+   ////
+   // Perform benchmark on host with CSR as a reference CPU format
    HostVector hostInVector( csrHostMatrix.getColumns() ), hostOutVector( csrHostMatrix.getRows() );
 
    auto resetHostVectors = [ & ]()
