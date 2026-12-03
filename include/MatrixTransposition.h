@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <TNL/Algorithms/reduce.h>
+#include <TNL/Config/ConfigDescription.h>
 #include <TNL/Devices/Host.h>
 #include <TNL/Functional.h>
 
@@ -108,6 +109,20 @@ getSortedTransposition( Matrix& transposition, const Matrix& matrix )
       }
    } sequential;
    transposition.getTransposition( matrix );
+}
+
+// Config entry selecting whether the transposed matrix is processed too, shared by
+// all the binaries that process the transposition.
+inline void
+setupTransposedMatrixConfig( Config::ConfigDescription& config )
+{
+   config.addEntry< String >( "with-transposed-matrix",
+                              "Process also (true), not (false) or only (only) the transposed matrix. The transposition "
+                              "of a structurally symmetric matrix is never processed, since it has the same pattern.",
+                              "true" );
+   config.addEntryEnum( "false" );
+   config.addEntryEnum( "true" );
+   config.addEntryEnum( "only" );
 }
 
 }  // namespace TNL::Benchmarks::SpMV

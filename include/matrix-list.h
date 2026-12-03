@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include <TNL/Config/ConfigDescription.h>
 #include <TNL/MPI/Comm.h>
 
 #include "benchmark-progress.h"
@@ -159,6 +160,29 @@ runOverMatrixList( Config::ParameterContainer& parameters,
       // make sure rank 0's write above has landed before any rank re-reads the list
       TNL::MPI::Barrier();
    }
+}
+
+// Config entries for the matrix (or the list of matrices) to process, shared by all
+// the binaries that read the matrices this way.
+inline void
+setupMatrixInputConfig( Config::ConfigDescription& config )
+{
+   config.addEntry< String >( "input-file", "Input file name. Required, unless --matrix-list is given instead.", "" );
+   config.addEntry< String >( "matrix-name",
+                              "Matrix name used in the output and as the key joining the benchmark logs with the "
+                              "matrix info. Defaults to the input file name.",
+                              "" );
+   config.addEntry< String >( "matrix-list",
+                              "File listing the remaining matrices to process, one path per line (the format the directory "
+                              "scan of the scripts/run-tnl-benchmark-spmv* scripts writes). When given, takes priority over "
+                              "--input-file: every matrix in the list is processed in this single process, and removed from "
+                              "the list only once it is fully done, so a crash leaves it at the head of the list for the next "
+                              "run to resume.",
+                              "" );
+   config.addEntry< String >( "matrix-list-base-path",
+                              "Base path stripped from each --matrix-list entry to derive its matrix name.",
+                              "./mtx_matrices" );
+   config.addEntry< int >( "verbose-MReader", "Verbose mode for Matrix Reader.", 0 );
 }
 
 }  // namespace TNL::Benchmarks::SpMV

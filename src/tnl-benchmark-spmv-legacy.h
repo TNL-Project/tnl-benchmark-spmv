@@ -9,6 +9,7 @@
 #include <TNL/Config/parseCommandLine.h>
 
 #include "spmv-legacy.h"
+#include "benchmark-config.h"
 #include "matrix-list.h"
 
 using namespace TNL::Matrices;
@@ -40,38 +41,10 @@ setupConfig( Config::ConfigDescription& config )
    Benchmark::configSetup( config );
 
    config.addDelimiter( "SpMV legacy benchmark settings:" );
-   config.addEntry< String >(
-      "input-file", "Input file name. Required, unless --matrix-list is given instead.", "" );
-   config.addEntry< String >( "matrix-name", "Matrix name used in the log. Defaults to the input file name.", "" );
-   config.addEntry< String >(
-      "matrix-list",
-      "File listing the remaining matrices to benchmark, one path per line (the format "
-      "scripts/run-tnl-benchmark-spmv's directory scan writes). When given, takes priority over "
-      "--input-file: every matrix in the list is benchmarked in this single process, and removed "
-      "from the list only once it is fully done, so a crash leaves it at the head of the list for "
-      "the next run to resume (together with --progress-dir).",
-      "" );
-   config.addEntry< String >(
-      "matrix-list-base-path",
-      "Base path stripped from each --matrix-list entry to derive its matrix name.",
-      "./mtx_matrices" );
-   config.addEntry< String >(
-      "progress-dir",
-      "Directory for the per-matrix progress files, used to resume a matrix that was interrupted "
-      "partway through its sweep of formats/launch configs instead of redoing it from scratch.",
-      "progress" );
+   SpMV::setupCommonBenchmarkConfig( config );
    config.addEntry< bool >( "with-ellpack-formats", "Perform benchmark for Ellpack based matrix formats.", true );
-   config.addEntry< bool >( "with-cpu-tests",
-                            "Benchmark also the CPU. The GPU builds skip it by default, the reference result "
-                            "the other formats are compared with is computed anyway.",
-                            TNL::Benchmarks::SpMV::cpuTestsByDefault );
    config.addEntry< bool >(
       "with-all-cpu-tests", "Benchmark all matrix formats on the CPU, not only CSR. Requires with-cpu-tests.", false );
-   config.addEntry< String >( "precision", "Precision of the arithmetics.", "double" );
-   config.addEntryEnum( "float" );
-   config.addEntryEnum( "double" );
-   config.addEntryEnum( "all" );
-   config.addEntry< int >( "verbose-MReader", "Verbose mode for Matrix Reader.", 0 );
 
    config.addDelimiter( "Device settings:" );
    Devices::Host::configSetup( config );
