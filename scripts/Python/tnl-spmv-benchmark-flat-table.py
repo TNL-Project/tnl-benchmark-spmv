@@ -185,15 +185,36 @@ def build_flat_table(args):
         write_matrices_list(args.list_matrices, records)
     tables = []
     for transposed in [False, True]:
+        name = "transposed" if transposed else "original"
         part = records[records["transposed"] == transposed]
         if part.empty:
-            print(f"No results for the {'transposed' if transposed else 'original'} matrices.")
+            print(f"No results for the {name} matrices.")
             continue
-        tables.append(flat_table(part, transposed))
+        table = flat_table(part, transposed)
+        print(
+            f"The {name} matrices: {part['matrix name'].nunique()} in the logs, "
+            f"{table['matrix name'].nunique()} with results in the table"
+        )
+        missing = sorted(set(part["matrix name"]) - set(table["matrix name"]))
+        if missing:
+            print(f"WARNING: {len(missing)} {name} matrices have no results in the logs: {', '.join(missing)}")
+        tables.append(table)
     table = pd.concat(tables, ignore_index=True)
     if args.fill_transposed:
         table = fill_transposed(table)
+    print_summary(table)
     return table
+
+
+def print_summary(table):
+    """
+    Print the numbers of the matrices and of the rows of the table for each orientation
+    """
+    for transposed, part in table.groupby("transposed"):
+        print(
+            f"Table for the {'transposed' if transposed else 'original'} matrices: "
+            f"{part['matrix name'].nunique()} matrices, {len(part.index)} rows"
+        )
 
 
 def write_table(file_name, table):
