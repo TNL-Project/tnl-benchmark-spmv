@@ -46,8 +46,8 @@ setupConfig( Config::ConfigDescription& config )
    Benchmark::configSetup( config );
 
    config.addDelimiter( "SpMV reference benchmark settings:" );
-   SpMV::setupCommonBenchmarkConfig( config );
-   SpMV::setupTransposedMatrixConfig( config );
+   TNL::Benchmarks::SpMV::setupCommonBenchmarkConfig( config );
+   TNL::Benchmarks::SpMV::setupTransposedMatrixConfig( config );
 
    config.addDelimiter( "Device settings:" );
    Devices::Host::configSetup( config );
