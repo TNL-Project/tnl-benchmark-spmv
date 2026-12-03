@@ -14,6 +14,7 @@ import os
 import pandas as pd
 import pytest
 
+import SpeedupRatios
 import TableVerification
 from BenchmarkTable import get_flat_df
 
@@ -231,8 +232,8 @@ def test_best_csr_cpu_threads(built):
 
 def test_specification_gives_the_expected_speedups(built):
     _, _, records = built
-    results = TableVerification._records_table(records, 1.0)
-    expected = TableVerification.expected_ratios(results)
+    results = SpeedupRatios.records_table(records, 1.0)
+    expected = SpeedupRatios.expected_ratios(results)
     computed = {
         (row["matrix name"], row["format"], row["device"], row["launch config"], row["column"]): row["value"]
         for _, row in expected.iterrows()

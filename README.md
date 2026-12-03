@@ -264,6 +264,23 @@ by scripts working on this table, preferably on its flat form (see
 
    It can be loaded by `pandas.read_parquet("spmv-table.parquet")`.
 
+   The flat table alone can be built also by the simpler
+   [tnl-spmv-benchmark-flat-table.py](./scripts/Python/tnl-spmv-benchmark-flat-table.py),
+   which computes the speed-ups directly from the records of the logs by
+   their definitions in
+   [SpeedupRatios.py](./scripts/Python/SpeedupRatios.py), without the
+   complete table:
+
+       ./tnl-spmv-benchmark-flat-table.py -i log-files/*.log -o spmv-table.parquet
+
+   It takes the options `--matrix-info`, `--duplicates`,
+   `--fill-transposed`, `--matrices-report` and `--list-matrices` of the
+   script above. Its table is the same as the one written by
+   `--flat-export` (see
+   [tests/test_flat_table.py](./scripts/Python/tests/test_flat_table.py)),
+   except that the columns without any value, e.g. the speed-ups compared
+   to the legacy formats which are not in the logs, are left out.
+
 2. [tnl-spmv-benchmark-analysis-tables.py](./scripts/Python/tnl-spmv-benchmark-analysis-tables.py)
    loads the stored table and writes the tables analyzing the results (see
    [AnalysisTables.py](./scripts/Python/AnalysisTables.py)), each as HTML,
