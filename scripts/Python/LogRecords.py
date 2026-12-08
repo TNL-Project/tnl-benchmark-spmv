@@ -66,6 +66,22 @@ def normalize_transposed_column(df):
     return df
 
 
+def normalize_padding_test_column(df):
+    """
+    Fill the "padding test" column ("yes"/"no": SpMV with or without the test
+    of the padding elements, see the option --padding-free-flag of the
+    benchmark). The records of the TNL formats written before the column was
+    added were all measured with the test, the logs should be updated by
+    scripts/Python/add-padding-test-column.py. The reference libraries have
+    "N/A". Records without the value get "N/A" too.
+    """
+    if "padding test" not in df.columns:
+        df["padding test"] = "N/A"
+    else:
+        df["padding test"] = df["padding test"].fillna("N/A").replace("", "N/A")
+    return df
+
+
 def matrix_name(path):
     """
     Return the name of the matrix as run-tnl-benchmark-spmv writes it, i.e. the
@@ -221,6 +237,7 @@ def parse_input_files(file_list, matrices_report=None, matrix_info=None):
         df = read_log(file)
         df = normalize_time_columns(df)
         df = normalize_transposed_column(df)
+        df = normalize_padding_test_column(df)
         df["matrix name"] = df["matrix name"].map(matrix_name)
         matrices_in_files[file] = set(df["matrix name"])
         input_df = pd.concat([input_df, df])
@@ -269,7 +286,7 @@ def check_cpu_builds(input_df):
 
 
 # Records with the same values in these columns are results of the same benchmark.
-duplicate_key = ["matrix name", "transposed", "format", "performer", "launch cfg."]
+duplicate_key = ["matrix name", "transposed", "format", "performer", "launch cfg.", "padding test"]
 
 
 def resolve_duplicates(input_df, policy):

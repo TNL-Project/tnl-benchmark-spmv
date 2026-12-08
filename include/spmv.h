@@ -10,6 +10,7 @@
 #include "CpuBenchmarking.h"
 #include "MatrixTransposition.h"
 #include "benchmark-progress.h"
+#include "padding-test.h"
 #include <TNL/Benchmarks/Benchmark.h>
 #include <TNL/MPI/Comm.h>
 
@@ -237,14 +238,19 @@ benchmarkSpMVWithDevice( BenchmarkType& benchmark,
    benchmark.setDatasetSize( datasetSize );
 
    DeviceVector deviceInVector( deviceMatrix.getColumns() ), deviceOutVector( deviceMatrix.getRows() );
+   const std::vector< std::string > paddingTests = getPaddingTestVariants( deviceMatrix, parameters );
 
-   for( auto [ launch_config, tag ] : TNL::Algorithms::Segments::reductionLaunchConfigurations( deviceMatrix.getSegments() ) ) {
+   for( auto [ launch_config, tag ] : TNL::Algorithms::Segments::reductionLaunchConfigurations( deviceMatrix.getSegments() ) )
+   for( const std::string& paddingTest : paddingTests ) {
       const std::string format = applySigmaToFormatName( MatrixInfo< typename DeviceMatrix::Base >::getFormat(), sigma );
+      const std::string progressTag = getProgressLaunchConfig( tag, paddingTest );
       // This also skips the formats owned by other MPI processes, see BenchmarkProgress::isMine()
-      if( progress.isDone( getType< Real >(), format, deviceName, tag ) )
+      if( progress.isDone( getType< Real >(), format, deviceName, progressTag ) )
          continue;
       benchmark.setMetadataElement( { "format", format } );
       benchmark.setMetadataElement( { "launch cfg.", tag } );
+      benchmark.setMetadataElement( { "padding test", paddingTest } );
+      setPaddingTest( deviceMatrix, paddingTest );
 
       auto resetDeviceVectors = [ & ]()
       {
@@ -259,7 +265,7 @@ benchmarkSpMVWithDevice( BenchmarkType& benchmark,
       };
       SpmvBenchmarkResult< Real, Device, Index > deviceBenchmarkResults( csrResultVector, deviceOutVector );
       benchmark.time< Device >( resetDeviceVectors, deviceName, spmvDevice, deviceBenchmarkResults );
-      progress.markDone( getType< Real >(), format, deviceName, tag );
+      progress.markDone( getType< Real >(), format, deviceName, progressTag );
    }
 }
 
@@ -288,6 +294,7 @@ benchmarkSpMV( BenchmarkType& benchmark,
    const std::string format = applySigmaToFormatName( MatrixInfo< typename TestMatrix::Base >::getFormat(), sigma );
    benchmark.setMetadataElement( { "format", format } );
    benchmark.setMetadataElement( { "launch cfg.", "Default" } );
+   benchmark.setMetadataElement( { "padding test", "" } );
 
    // Benchmark SpMV on host. The matrix is converted to the target format on
    // the host only for the CPU tests, the GPU benchmarks convert the input
@@ -325,15 +332,20 @@ benchmarkSpMV( BenchmarkType& benchmark,
          hostMatrix.vectorProduct( hostInVector, hostOutVector );
       };
       SpmvBenchmarkResult< Real, Devices::Host, Index > hostBenchmarkResults( csrResultVector, hostOutVector );
-      forEachCpuThreadsCount( parameters.getParameter< bool >( "cpu-threads-sweep" ),
-                              [ & ]( const std::string& launchConfig )
-                              {
-                                 if( progress.isDone( getType< Real >(), format, "CPU", launchConfig ) )
-                                    return;
-                                 benchmark.setMetadataElement( { "launch cfg.", launchConfig } );
-                                 benchmark.time< Devices::Host >( resetHostVectors, "CPU", spmvHost, hostBenchmarkResults );
-                                 progress.markDone( getType< Real >(), format, "CPU", launchConfig );
-                              } );
+      for( const std::string& paddingTest : getPaddingTestVariants( hostMatrix, parameters ) ) {
+         setPaddingTest( hostMatrix, paddingTest );
+         forEachCpuThreadsCount( parameters.getParameter< bool >( "cpu-threads-sweep" ),
+                                 [ & ]( const std::string& launchConfig )
+                                 {
+                                    const std::string progressTag = getProgressLaunchConfig( launchConfig, paddingTest );
+                                    if( progress.isDone( getType< Real >(), format, "CPU", progressTag ) )
+                                       return;
+                                    benchmark.setMetadataElement( { "launch cfg.", launchConfig } );
+                                    benchmark.setMetadataElement( { "padding test", paddingTest } );
+                                    benchmark.time< Devices::Host >( resetHostVectors, "CPU", spmvHost, hostBenchmarkResults );
+                                    progress.markDone( getType< Real >(), format, "CPU", progressTag );
+                                 } );
+      }
    }
 
 #ifdef __CUDACC__
@@ -482,6 +494,7 @@ dispatchSymmetric( BenchmarkType& benchmark,
       // error would look like another record of that format
       benchmark.setMetadataElement( { "format", "Symmetric" } );
       benchmark.setMetadataElement( { "launch cfg.", "" } );
+      benchmark.setMetadataElement( { "padding test", "" } );
       benchmark.addErrorMessage( "Unable to read the symmetric matrix: " + String( e.what() ) );
       return;
    }
@@ -500,7 +513,7 @@ dispatchSymmetric( BenchmarkType& benchmark,
 template< typename Real, typename Index >
 void
 runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
-                            const Matrices::SparseMatrix< Real, TNL::Devices::Host, Index >& csrHostMatrix,
+                            Matrices::SparseMatrix< Real, TNL::Devices::Host, Index >& csrHostMatrix,
                             const String& inputFileName,
                             const Config::ParameterContainer& parameters,
                             bool verboseMR,
@@ -536,7 +549,8 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
                                    { "precision", getType< Real >() },
                                    { "build", getBuildName() },
                                    { "format", "" },
-                                   { "launch cfg.", "" } } );
+                                   { "launch cfg.", "" },
+                                   { "padding test", "" } } );
 
    ////
    // Perform benchmark on host with CSR as a reference CPU format
@@ -567,15 +581,22 @@ runSpmvBenchmarksForMatrix( BenchmarkType& benchmark,
       SpmvBenchmarkResult< Real, Devices::Host, Index > csrBenchmarkResults( csrResultVector, hostOutVector );
       const std::string format = "CSR";
       benchmark.setMetadataElement( { "format", format } );
-      forEachCpuThreadsCount( true,
-                              [ & ]( const std::string& launchConfig )
-                              {
-                                 if( progress.isDone( getType< Real >(), format, "CPU", launchConfig ) )
-                                    return;
-                                 benchmark.setMetadataElement( { "launch cfg.", launchConfig } );
-                                 benchmark.time< Devices::Host >( resetHostVectors, "CPU", spmvCSRHost, csrBenchmarkResults );
-                                 progress.markDone( getType< Real >(), format, "CPU", launchConfig );
-                              } );
+      for( const std::string& paddingTest : getPaddingTestVariants( csrHostMatrix, parameters ) ) {
+         setPaddingTest( csrHostMatrix, paddingTest );
+         forEachCpuThreadsCount( true,
+                                 [ & ]( const std::string& launchConfig )
+                                 {
+                                    const std::string progressTag = getProgressLaunchConfig( launchConfig, paddingTest );
+                                    if( progress.isDone( getType< Real >(), format, "CPU", progressTag ) )
+                                       return;
+                                    benchmark.setMetadataElement( { "launch cfg.", launchConfig } );
+                                    benchmark.setMetadataElement( { "padding test", paddingTest } );
+                                    benchmark.time< Devices::Host >( resetHostVectors, "CPU", spmvCSRHost, csrBenchmarkResults );
+                                    progress.markDone( getType< Real >(), format, "CPU", progressTag );
+                                 } );
+      }
+      // the other formats are converted from this matrix, the flag of the copies is set for each of them
+      setPaddingTest( csrHostMatrix, "yes" );
    }
 
    dispatchGeneral< Real, Index >( benchmark, progress, csrHostMatrix, hostOutVector, inputFileName, parameters, verboseMR );
