@@ -1,13 +1,18 @@
 #pragma once
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <utility>
 #include <vector>
 
 #include <TNL/Benchmarks/JsonLogging.h>
 #include <TNL/Containers/Vector.h>
+#include <TNL/Functional.h>
 #include <TNL/Matrices/MatrixReader.h>
 #include <TNL/Matrices/SparseMatrix.h>
+#include <TNL/Matrices/reduce.h>
 
 #include "MatrixStatistics.h"
 #include "MatrixTransposition.h"
@@ -67,6 +72,58 @@ writeHistogramFile( const std::string& dir, const String& matrixName, bool trans
    file.flush();
 }
 
+// Bounds of the rounding error of y = A x with x = (1, ..., 1), the input vector of the SpMV benchmarks. For row i
+// with n_i nonzero elements, any order of the summation gives (Higham, Accuracy and Stability of Numerical Algorithms,
+// 2nd ed., Section 3.1)
+//
+//    |fl(y_i) - y_i| <= gamma(n_i) * sum_j |a_ij|,   gamma(n) = n u / (1 - n u),
+//
+// with the unit roundoff u of the arithmetics `Real` (u = 2^-53 for double, u = 2^-24 for float). Returns
+// { max_i b_i, || b ||_2 } for b_i = gamma(n_i) sum_j |a_ij|. The difference of two results computed with any order
+// of the summation (e.g. "CSR Diff.Max" and "CSR Diff.L2" of the benchmark) is at most twice these values. Explicit
+// zeros are not counted in n_i. The bounds are infinite when n_i u >= 1 for some row. The sums use the values of
+// `matrix`; rounding them to a lower precision `Real` changes the bounds only by the relative factor 1 + u.
+template< typename Real, typename Matrix >
+std::pair< double, double >
+getRoundingErrorBounds( const Matrix& matrix )
+{
+   using Index = typename Matrix::IndexType;
+   using MatrixReal = typename Matrix::RealType;
+   using Vector = TNL::Containers::Vector< double, TNL::Devices::Host, Index >;
+
+   if( matrix.getRows() == 0 )
+      return { 0.0, 0.0 };
+
+   // the number of the nonzero elements and the sum of their absolute values in each row
+   Vector lengths;
+   matrix.getCompressedRowLengths( lengths );
+   Vector sums( matrix.getRows() );
+   auto sumsView = sums.getView();
+   TNL::Matrices::reduceAllRows(
+      matrix,
+      [] __cuda_callable__( Index row, Index column, const MatrixReal& value ) -> double
+      {
+         return TNL::abs( static_cast< double >( value ) );
+      },
+      TNL::Plus{},
+      [ = ] __cuda_callable__( Index row, double sum ) mutable
+      {
+         sumsView[ row ] = sum;
+      },
+      0.0 );
+
+   const double u = std::numeric_limits< Real >::epsilon() / 2;
+   if( TNL::max( lengths ) * u >= 1.0 )
+      return { std::numeric_limits< double >::infinity(), std::numeric_limits< double >::infinity() };
+   Vector rowBounds( matrix.getRows() );
+   rowBounds = u * lengths / ( 1.0 - u * lengths ) * sums;
+   const double max = TNL::max( rowBounds );
+   if( max == 0 || ! std::isfinite( max ) )
+      return { max, max };
+   // scaled by the maximum, so that the squares neither overflow nor underflow
+   return { max, max * TNL::l2Norm( rowBounds / max ) };
+}
+
 // Writes one JSON line with the structural info (dimensions, symmetry,
 // MatrixStatistics) of `matrix` - the original or transposed orientation of
 // the matrix named `matrixName` - to `logger`. Optionally also writes the
@@ -84,6 +141,8 @@ writeMatrixInfoRecord( TNL::Benchmarks::JsonLogging& logger,
 {
    const auto nonzeros = matrix.getNonzeroElementsCount();
    MatrixStatistics< Matrix > stats( matrix );
+   const auto [ doubleBoundMax, doubleBoundL2 ] = getRoundingErrorBounds< double >( matrix );
+   const auto [ floatBoundMax, floatBoundL2 ] = getRoundingErrorBounds< float >( matrix );
 
    logger.setMetadataColumns( { { "matrix name", matrixName },
                                  { "transposed", transposed ? "true" : "false" },
@@ -113,7 +172,11 @@ writeMatrixInfoRecord( TNL::Benchmarks::JsonLogging& logger,
                                  { "eta SELL 16", convertToString( stats.getEtaSELL()[ 3 ] ) },
                                  { "eta SELL 32", convertToString( stats.getEtaSELL()[ 4 ] ) },
                                  { "entropy", convertToString( stats.getEntropy() ) },
-                                 { "Gini", convertToString( stats.getGini() ) } } );
+                                 { "Gini", convertToString( stats.getGini() ) },
+                                 { "rounding error bound max double", convertToString( doubleBoundMax ) },
+                                 { "rounding error bound L2 double", convertToString( doubleBoundL2 ) },
+                                 { "rounding error bound max float", convertToString( floatBoundMax ) },
+                                 { "rounding error bound L2 float", convertToString( floatBoundL2 ) } } );
    logger.writeRow( {}, {}, "" );
 
    if( ! fillingDir.empty() || ! histogramDir.empty() ) {

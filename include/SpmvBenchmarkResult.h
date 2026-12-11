@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include <TNL/Benchmarks/Benchmark.h>
 
 namespace TNL::Benchmarks {
@@ -32,9 +34,14 @@ struct SpmvBenchmarkResult : public BenchmarkResult
    {
       HostVector benchmarkResultCopy;
       benchmarkResultCopy = benchmarkResult;
-      auto diff = csrResult - benchmarkResultCopy;
+      HostVector diff;
+      diff = csrResult - benchmarkResultCopy;
+      const Real diffMax = max( abs( diff ) );
+      // The 2-norm is scaled by the maximum, so that the squares neither overflow nor underflow. A zero or non-finite
+      // maximum is left to the plain 2-norm, which is then 0, inf or nan.
+      const double diffL2 = diffMax > 0 && std::isfinite( diffMax ) ? diffMax * l2Norm( diff / diffMax ) : lpNorm( diff, 2.0 );
       RowElements elements = BenchmarkResult::getRowElements();
-      elements << max( abs( diff ) ) << lpNorm( diff, 2.0 );
+      elements << diffMax << diffL2;
       return elements;
    }
 

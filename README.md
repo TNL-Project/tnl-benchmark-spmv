@@ -92,6 +92,26 @@ launch configuration, the `build` (`host`, `cuda` or `hip`), the time, the
 bandwidth and the difference from the result of CSR on the CPU
 (`CSR Diff.Max`, `CSR Diff.L2`).
 
+`CSR Diff.Max` and `CSR Diff.L2` are the maximum norm and the 2-norm of
+the difference of the result y = A x, with x = (1, …, 1), from the result
+of CSR on the CPU computed in the same precision. The 2-norm is scaled by
+the maximum, so it does not overflow even for very large values.
+`tnl-benchmark-spmv-matrix-info` writes the statistics of each matrix and
+orientation together with the bounds of the rounding error for double and
+float (`rounding error bound max double`, `rounding error bound L2 double`,
+`rounding error bound max float`, `rounding error bound L2 float`): the
+maximum and the 2-norm of b_i = γ(n_i) Σ_j |a_ij|, where n_i is the number
+of nonzero elements of row i, γ(n) = n u / (1 − n u) and u is the unit
+roundoff (2^-53 for double, 2^-24 for float). Each row of y computed with
+any order of the summation differs from the exact value by at most b_i
+(Higham, Accuracy and Stability of Numerical Algorithms, Section 3.1), so
+two correct results differ by at most twice the bounds. A result with
+`CSR Diff.Max` or `CSR Diff.L2` larger than twice the bound in the same
+precision is wrong (except the Binary formats, which ignore the matrix
+values). The bounds are infinite when n_i u ≥ 1 for some row.
+[scripts/run-tnl-benchmark-spmv-matrix-info](./scripts/run-tnl-benchmark-spmv-matrix-info)
+runs it on all matrices in a directory, see `--help`.
+
 The CPU runs are labeled with the real number of threads (`1 thread`,
 `N threads`). CSR on the CPU is always benchmarked with 1, 2, 4, … threads
 up to the maximal number, since it is the reference for the speed-ups.
