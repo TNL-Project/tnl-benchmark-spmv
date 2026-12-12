@@ -235,6 +235,10 @@ def parse_input_files(file_list, matrices_report=None, matrix_info=None):
     matrices_in_files = {}
     for file in file_list:
         df = read_log(file)
+        if df.empty or "matrix name" not in df.columns:
+            # e.g. the log of an MPI rank which did not run any benchmark
+            print(f"WARNING: The input file {file} has no records, it is skipped.")
+            continue
         df = normalize_time_columns(df)
         df = normalize_transposed_column(df)
         df = normalize_padding_test_column(df)

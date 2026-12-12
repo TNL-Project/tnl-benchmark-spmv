@@ -8,7 +8,8 @@ BenchmarkTable.get_flat_df()):
 
   - every record of the logs is in the table exactly once, with the same
     time, bandwidth and difference from the CSR result on the CPU, and the
-    table has no result which is not in the logs.
+    table has no result which is not in the logs. The records of the failed
+    benchmarks, which have none of these values, are not in the table.
   - the number of threads of the best time of TNL CSR on the CPU of each
     matrix ("best CSR CPU threads") is the one with the minimal time.
   - every speed-up and parallel efficiency, as defined by RATIOS below, has
@@ -21,9 +22,10 @@ Speedup.py on purpose, so that a change of them which changes the meaning of
 the speed-ups is revealed.
 
 The differences of the results of the SpMV from the CSR result on the CPU are
-checked too: a result differing by orders of magnitude more than the other
-results of the same matrix is reported as a warning, since it is probably
-computed by a wrong kernel.
+checked too, if the wrong results were not removed by the test with the bounds
+of the rounding error (see WrongResults.py) already: a result differing by
+orders of magnitude more than the other results of the same matrix is reported
+as a warning, since it is probably computed by a wrong kernel.
 
 See TableChecks.py for the integrity checks which compare the table with the
 logs by the sums and the numbers of the values.
@@ -207,18 +209,30 @@ def verify_diffs(results, checks):
     )
 
 
-def verify_table(name, table, records, bandwidth_factor=1.0):
+def verify_table(name, table, records, bandwidth_factor=1.0, bounds_tested=False):
     """
     Run all verifications of the table (as returned by build_table()) built
-    from the records and return the Checks with the results
+    from the records and return the Checks with the results. If the wrong
+    results were removed from the records by the test with the bounds of the
+    rounding error (see WrongResults.py), the rough test of the differences
+    by verify_diffs() is not done.
     """
     checks = Checks(name, title="Verification")
     flat = get_flat_df(table["df"], name == "transposed")
     results = records_table(records, bandwidth_factor)
     # e.g. --max-rows processes only some of the matrices
     results = results[results["matrix name"].isin(flat["matrix name"])].reset_index(drop=True)
+    # a failed benchmark (e.g. the matrix does not fit into the memory) has no
+    # values to show, it is not in the table
+    failed = results[["time median", "bandwidth", "diff.max"]].isna().all(axis=1)
+    if failed.any():
+        checks.info(f"{int(failed.sum())} results of the logs have no measured values (failed benchmarks)")
+        results = results[~failed].reset_index(drop=True)
     verify_results(flat, results, checks)
     verify_ratios(flat, results, checks)
     verify_best_csr_cpu_threads(flat, results, checks)
-    verify_diffs(results, checks)
+    if bounds_tested:
+        checks.info("The wrong results were removed by the test with the bounds of the rounding error")
+    else:
+        verify_diffs(results, checks)
     return checks

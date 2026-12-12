@@ -233,6 +233,23 @@ by scripts working on this table, preferably on its flat form (see
    - `--max-rows <n>` – process only the first `n` matrices
    - `--list-matrices [file]` – write the names of all processed matrices,
      one per line (default file: `processed-matrices.txt`)
+   - `--wrong-results-report <file>` – the report of the wrong results (see
+     below, default: `spmv-benchmark-wrong-results.txt`)
+   - `--keep-wrong-results` – keep the wrong results in the tables, only
+     report them
+
+   The wrong results are removed from the logs before the tables are built
+   (see [WrongResults.py](./scripts/Python/WrongResults.py)): a result is
+   wrong if its `CSR Diff.Max` or `CSR Diff.L2` exceeds twice the bound of
+   the rounding error of its matrix in its precision, taken from the file
+   given by `--matrix-info` (the columns `rounding error bound max <precision>`
+   and `rounding error bound L2 <precision>`, see above), or if the
+   difference is not a finite number. The Binary formats are not tested,
+   they compute with the values 1. The numbers of the wrong results by the
+   format, device and launch configuration and the list of all of them with
+   the differences and the bounds are written to the report. If the matrix
+   info has no bounds (written by an older `tnl-benchmark-spmv-matrix-info`),
+   the results are not tested.
 
    The tables are checked for integrity (see
    [TableChecks.py](./scripts/Python/TableChecks.py)): the numbers and the
@@ -249,7 +266,9 @@ by scripts working on this table, preferably on its flat form (see
    table, directly from the records of the logs. Each record must be in
    the table exactly once with the same values, and each speed-up and
    parallel efficiency must agree with its definition in `RATIOS`, with no
-   speed-up missing or undefined. A result of the SpMV differing from the
+   speed-up missing or undefined. If the wrong results were not removed by
+   the test with the bounds of the rounding error (no bounds in the matrix
+   info or `--keep-wrong-results`), a result of the SpMV differing from the
    CSR result on the CPU by orders of magnitude more than the other
    results of the same matrix is reported as a warning.
 
@@ -294,8 +313,8 @@ by scripts working on this table, preferably on its flat form (see
        ./tnl-spmv-benchmark-flat-table.py -i log-files/*.log -o spmv-table.parquet
 
    It takes the options `--matrix-info`, `--duplicates`,
-   `--fill-transposed`, `--matrices-report` and `--list-matrices` of the
-   script above. Its table is the same as the one written by
+   `--fill-transposed`, `--matrices-report`, `--list-matrices`,
+   `--wrong-results-report` and `--keep-wrong-results` of the script above. Its table is the same as the one written by
    `--flat-export` (see
    [tests/test_flat_table.py](./scripts/Python/tests/test_flat_table.py)),
    except that the columns without any value, e.g. the speed-ups compared

@@ -29,6 +29,7 @@ import pandas as pd
 from LogRecords import load_matrix_info, parse_input_files, resolve_duplicates, symmetry_columns, write_matrices_list
 from MatrixStatColumns import MATRIX_STAT_COLUMNS
 from SpeedupRatios import KEY, RATIOS, expected_ratios, records_table, threads
+from WrongResults import remove_wrong_results
 
 # the logs store the bandwidth in GB/s
 BANDWIDTH_FACTOR = 1 / 1024
@@ -64,6 +65,19 @@ def get_arg_parser():
         help="How to resolve records of the same benchmark appearing more than once: use the first "
         "or the last one in the order of the input files, or the one with the smaller or the larger "
         "median time (default: first)",
+    )
+    parser.add_argument(
+        "--wrong-results-report",
+        default="spmv-benchmark-wrong-results.txt",
+        metavar="FILE",
+        help="File with the results whose difference from the CSR result on the CPU exceeds twice the bounds "
+        "of the rounding error from --matrix-info, see WrongResults.py. They are removed from the table "
+        "(default: spmv-benchmark-wrong-results.txt)",
+    )
+    parser.add_argument(
+        "--keep-wrong-results",
+        action="store_true",
+        help="Keep the wrong results (see --wrong-results-report) in the table, only report them",
     )
     parser.add_argument(
         "--fill-transposed",
@@ -180,6 +194,8 @@ def build_flat_table(args):
     """
     matrix_info = load_matrix_info(args.matrix_info)
     records = parse_input_files(args.input, args.matrices_report, matrix_info)
+    # before resolve_duplicates(), so that a wrong result does not replace a correct one
+    records, _ = remove_wrong_results(records, matrix_info, args.wrong_results_report, args.keep_wrong_results)
     records = resolve_duplicates(records, args.duplicates)
     if args.list_matrices:
         write_matrices_list(args.list_matrices, records)

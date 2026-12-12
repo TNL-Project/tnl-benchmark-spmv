@@ -32,6 +32,7 @@ from LogRecords import (
     write_matrices_list,
 )
 from BenchmarkTable import save_tables, export_tables, export_flat_tables, print_formats_and_launch_configs
+from WrongResults import remove_wrong_results
 
 bw_units = "TB/s"
 
@@ -81,6 +82,20 @@ def get_arg_parser():
         "MatrixStatistics) written once per matrix by tnl-benchmark-spmv-matrix-info, joined in here by "
         "(matrix name, transposed). If the file does not exist, these fields are taken from "
         "the benchmark logs instead, as before (default: matrix-info.jsonl)",
+    )
+    parser.add_argument(
+        "--wrong-results-report",
+        default="spmv-benchmark-wrong-results.txt",
+        metavar="FILE",
+        help="File with the results whose difference from the CSR result on the CPU exceeds twice the bounds "
+        "of the rounding error from --matrix-info, see WrongResults.py. They are removed from the tables "
+        "(default: spmv-benchmark-wrong-results.txt)",
+    )
+    parser.add_argument(
+        "--keep-wrong-results",
+        help="Keep the wrong results (see --wrong-results-report) in the tables, only report them",
+        action="store_true",
+        default=False,
     )
     parser.add_argument(
         "--fill-transposed",
@@ -525,6 +540,10 @@ def build_tables(args):
     matrix_info = load_matrix_info(args.matrix_info)
     print(f"Parsing input files: {args.input}")
     input_df = parse_input_files(args.input, args.matrices_report, matrix_info)
+    # before resolve_duplicates(), so that a wrong result does not replace a correct one
+    input_df, bounds_tested = remove_wrong_results(
+        input_df, matrix_info, args.wrong_results_report, args.keep_wrong_results
+    )
     input_df = resolve_duplicates(input_df, args.duplicates)
     if args.list_matrices:
         write_matrices_list(args.list_matrices, input_df)
@@ -543,7 +562,11 @@ def build_tables(args):
         print(f"Checking the table for the {name} matrices...")
         checks.append(TableChecks.check_table(name, tables[name], records, bandwidth_factor))
         print(f"Verifying the table for the {name} matrices...")
-        checks.append(TableVerification.verify_table(name, tables[name], records, bandwidth_factor))
+        checks.append(
+            TableVerification.verify_table(
+                name, tables[name], records, bandwidth_factor, bounds_tested and not args.keep_wrong_results
+            )
+        )
     if args.fill_transposed:
         tables["transposed"] = fill_transposed_table(tables["original"], tables["transposed"])
     return tables, checks
