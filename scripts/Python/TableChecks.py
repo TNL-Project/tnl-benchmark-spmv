@@ -34,6 +34,7 @@ as warnings:
 import numpy as np
 import pandas as pd
 
+from PaddingTest import split_wide_launch_config
 from Speedup import cpu_threads_count
 
 REL_TOL = 1e-9
@@ -363,7 +364,7 @@ def check_efficiency(df, checks):
     for column in df.columns:
         if column[3] != "eff.":
             continue
-        threads = cpu_threads_count(column[2])
+        threads = cpu_threads_count(split_wide_launch_config(column[2])[0])
         speedup_column = (column[0], column[1], column[2], "speed-up", "")
         if threads is None or speedup_column not in df.columns:
             wrong.append(" / ".join(column[:3]))

@@ -6,7 +6,13 @@ RATIOS is the specification of the derived values: each of them is a ratio
 of the time (or the bandwidth) of two results, given relative to the result
 the value belongs to (the subject). expected_ratios() computes them from the
 results in the flat form (see records_table()), one row per matrix, format,
-device and launch config.
+device, launch config and the variant with or without the test of the
+padding elements (see PaddingTest.py).
+
+The results of the same format (the same format with one thread, the
+non-binary, non-symmetric and non-sorted formats) are taken in the same
+variant as the subject, the results of the other formats and libraries and
+the best results (Best) in the baseline variant, the one with the test.
 
 tnl-spmv-benchmark-flat-table.py computes the speed-ups this way,
 TableVerification.py uses it to verify the speed-ups of the table built by
@@ -21,23 +27,28 @@ import numpy as np
 import pandas as pd
 
 from LegacyCounterparts import legacy_counterparts
+from PaddingTest import NO_PADDING_TEST, REFERENCE as PADDING_TEST_REFERENCE, without_test
 
 # A field of a result given relative to the subject: SAME is the value of the
 # subject, anything else is either a fixed value or a function
 # (format, device, launch_config) -> value of the subject.
 SAME = "same"
+# the variant with the test of the padding elements, see PaddingTest.py
+BASELINE = "baseline"
 
 
 @dataclass(frozen=True)
 class Result:
     """
-    One result of the same matrix, given by its format, device and launch
-    config relative to the subject
+    One result of the same matrix, given by its format, device, launch config
+    and the variant with or without the test of the padding elements (SAME or
+    BASELINE) relative to the subject
     """
 
     format: object = SAME
     device: object = SAME
     launch_config: object = SAME
+    padding_test: str = SAME
 
 
 SUBJECT = Result()
@@ -48,7 +59,8 @@ class Best:
     """
     The best (minimal) time of the results of the same matrix on the device
     (SAME or a fixed one) whose format passes the predicate `formats`, over
-    all their launch configs
+    all their launch configs, in the baseline variant (with the test of the
+    padding elements)
     """
 
     formats: Callable
@@ -60,9 +72,10 @@ class Ratio:
     """
     A derived value of the subject: numerator / denominator (/ divide_by),
     both of them the metric of the given results. It is defined for the
-    subjects passing `applies` (format, device, launch_config) and stored in
-    the table in `column`, a name or a function (format, device,
-    launch_config) -> name.
+    subjects passing `applies` (format, device, launch_config), only of the
+    variant without the test of the padding elements if
+    `without_padding_test_only`, and stored in the table in `column`, a name
+    or a function (format, device, launch_config) -> name.
     """
 
     description: str
@@ -72,6 +85,7 @@ class Ratio:
     denominator: object
     metric: str = "time median"
     divide_by: Callable = None
+    without_padding_test_only: bool = False
 
 
 def threads(launch_config):
@@ -132,7 +146,7 @@ RATIOS = [
         "accelerator vs. TNL CSR on the CPU with one thread",
         "speed-up vs CSR CPU",
         lambda f, d, l: on_accelerator(d) and f != VENDOR_LIBRARIES.get(d),
-        Result(format="CSR", device="CPU", launch_config="1 thread"),
+        Result(format="CSR", device="CPU", launch_config="1 thread", padding_test=BASELINE),
         SUBJECT,
     ),
     Ratio(
@@ -175,7 +189,7 @@ RATIOS = [
         "speed-up vs LightSpMV Vector",
         lambda f, d, l: on_accelerator(d) and f == "CSR" and l == "Light CSR",
         SUBJECT,
-        Result(format="LightSpMV Vector", launch_config="Default"),
+        Result(format="LightSpMV Vector", launch_config="Default", padding_test=BASELINE),
         metric="bandwidth",
     ),
     Ratio(
@@ -203,8 +217,16 @@ RATIOS = [
         "format vs. its legacy implementation (see LegacyCounterparts.py)",
         lambda f, d, l: f"speed-up vs {legacy_counterparts[(f, l)]}",
         lambda f, d, l: on_accelerator(d) and (f, l) in legacy_counterparts,
-        Result(format=lambda f, d, l: legacy_counterparts[(f, l)], launch_config="Default"),
+        Result(format=lambda f, d, l: legacy_counterparts[(f, l)], launch_config="Default", padding_test=BASELINE),
         SUBJECT,
+    ),
+    Ratio(
+        "variant without the test of the padding elements vs. the same format with the test",
+        f"speed-up vs {PADDING_TEST_REFERENCE}",
+        lambda f, d, l: True,
+        Result(padding_test=BASELINE),
+        SUBJECT,
+        without_padding_test_only=True,
     ),
 ]
 
@@ -219,7 +241,9 @@ def is_reference_solution(format, device):
     return device == "CPU" and format in ["CSR", "Ginkgo", "Hypre"]
 
 
-KEY = ["matrix name", "format", "device", "launch config"]
+KEY = ["matrix name", "format", "device", "launch config", NO_PADDING_TEST]
+# the columns of a result given by the subject (see Result)
+RESULT_COLUMNS = ["format", "device", "launch config", NO_PADDING_TEST]
 
 
 def records_table(records, bandwidth_factor):
@@ -233,6 +257,7 @@ def records_table(records, bandwidth_factor):
             "format": records["format"].to_numpy(),
             "device": records["performer"].to_numpy(),
             "launch config": records["launch cfg."].to_numpy(),
+            NO_PADDING_TEST: without_test(records).to_numpy(),
             "time median": pd.to_numeric(records["time median"], errors="coerce").to_numpy(),
             "bandwidth": pd.to_numeric(records["bandwidth"], errors="coerce").to_numpy() * bandwidth_factor,
             "diff.max": pd.to_numeric(records["CSR Diff.Max"], errors="coerce").to_numpy()
@@ -271,12 +296,15 @@ def _select(selector, subjects, results, metric):
                 "format": _resolve(selector.format, subjects, "format"),
                 "device": _resolve(selector.device, subjects, "device"),
                 "launch config": _resolve(selector.launch_config, subjects, "launch config"),
+                NO_PADDING_TEST: False
+                if selector.padding_test == BASELINE
+                else _resolve(selector.padding_test, subjects, NO_PADDING_TEST),
             }
         )
         merged = target.merge(results[KEY + [metric]], on=KEY, how="left")
         return merged[metric].to_numpy()
     if isinstance(selector, Best):
-        candidates = results[results["format"].map(selector.formats)]
+        candidates = results[~results[NO_PADDING_TEST] & results["format"].map(selector.formats)]
         if selector.device == SAME:
             best = candidates.groupby(["matrix name", "device"])[metric].min().rename("best").reset_index()
             merged = subjects[["matrix name", "device"]].merge(best, on=["matrix name", "device"], how="left")
@@ -294,14 +322,18 @@ def expected_ratios(results, ratios=RATIOS):
     _records_table()). Returns a DataFrame with the KEY, "column",
     "description" and "value", one row per defined value.
     """
-    combos = results[["format", "device", "launch config"]].drop_duplicates()
+    combos = results[RESULT_COLUMNS].drop_duplicates()
     parts = []
     for ratio in ratios:
-        applying = [tuple(combo) for combo in combos.itertuples(index=False) if ratio.applies(*combo)]
+        applying = [
+            tuple(combo)
+            for combo in combos.itertuples(index=False)
+            if ratio.applies(*combo[:3]) and (combo[3] or not ratio.without_padding_test_only)
+        ]
         if not applying:
             continue
-        applying = pd.DataFrame(applying, columns=["format", "device", "launch config"])
-        subjects = results.merge(applying, on=["format", "device", "launch config"])[KEY].reset_index(drop=True)
+        applying = pd.DataFrame(applying, columns=RESULT_COLUMNS)
+        subjects = results.merge(applying, on=RESULT_COLUMNS)[KEY].reset_index(drop=True)
         with np.errstate(divide="ignore", invalid="ignore"):
             value = _select(ratio.numerator, subjects, results, ratio.metric) / _select(
                 ratio.denominator, subjects, results, ratio.metric

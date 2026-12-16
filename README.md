@@ -251,6 +251,22 @@ by scripts working on this table, preferably on its flat form (see
    info has no bounds (written by an older `tnl-benchmark-spmv-matrix-info`),
    the results are not tested.
 
+   The logs of the benchmark run with `--padding-free-flag both` (or merged
+   from such runs) contain each TNL format in two variants, with and without
+   the test of the padding elements (the column `padding test` of the logs,
+   `yes` or `no`, see [PaddingTest.py](./scripts/Python/PaddingTest.py)). In
+   the complete table, the variant without the test has its own columns,
+   whose launch configuration has the suffix ` [no padding test]`, e.g.
+   `1 TPS [no padding test]`, so the tables of logs without it keep their
+   columns. Its speed-up `speed-up vs padding test` is the time of the
+   variant with the test divided by its time. Its other speed-ups compare it
+   with the same format in the same variant (one thread on the CPU, the
+   non-Binary/non-Symmetric/non-sorted formats) and with the other formats
+   and libraries in the variant with the test. The best results (e.g. of
+   cuSPARSE or of CSR on the CPU, also in the analysis tables) are taken
+   over the variant with the test only, so the variant without it does not
+   change any other value.
+
    The tables are checked for integrity (see
    [TableChecks.py](./scripts/Python/TableChecks.py)): the numbers and the
    sums of the times and the bandwidths in the rows and in the columns of
@@ -278,22 +294,26 @@ by scripts working on this table, preferably on its flat form (see
    is stored anyway.
 
    The parsing of the logs and the computation of the speed-ups are tested
-   on a small synthetic log with the speed-ups computed by hand
-   ([tests/test_parse_logs.py](./scripts/Python/tests/test_parse_logs.py)),
+   on small synthetic logs with the speed-ups computed by hand
+   ([tests/test_parse_logs.py](./scripts/Python/tests/test_parse_logs.py),
+   [tests/test_padding_test.py](./scripts/Python/tests/test_padding_test.py)
+   for the variants with and without the test of the padding elements),
    which needs pytest:
 
        python3 -m pytest scripts/Python/tests
 
-   The flat table has one row per matrix, orientation, format, device and
-   launch configuration for which there is a result, with the columns
+   The flat table has one row per matrix, orientation, format, device,
+   launch configuration and variant with or without the test of the padding
+   elements for which there is a result, with the columns
 
    - `matrix name`, `transposed`, `format`, `device` (`CPU`, `CUDA`, `HIP`),
-     `launch config`,
+     `launch config` (without the suffix ` [no padding test]`),
+     `no padding test` (`True` for the variant without the test),
    - the metrics: `time median` (in seconds), `bandwidth` (in TB/s),
      `diff.max` (the difference from the CSR result on the CPU), the
      speed-ups `speed-up vs <reference>` (e.g. `speed-up vs cusparse`,
      `speed-up vs CSR CPU`, `speed-up vs best CSR CPU`,
-     `speed-up vs non-binary`) and, for the multi-threaded CPU runs,
+     `speed-up vs non-binary`, `speed-up vs padding test`) and, for the multi-threaded CPU runs,
      `speed-up` and `eff.` compared to one thread,
    - the properties of the matrix (`rows`, `columns`, `nonzeros`,
      `symmetric`, `structurally symmetric` and the statistics written by

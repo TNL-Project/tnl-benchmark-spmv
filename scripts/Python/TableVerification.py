@@ -35,6 +35,7 @@ import numpy as np
 import pandas as pd
 
 from BenchmarkTable import get_flat_df
+from PaddingTest import NO_PADDING_TEST
 from SpeedupRatios import KEY, expected_ratios, records_table, threads
 from TableChecks import Checks
 
@@ -156,7 +157,8 @@ def verify_best_csr_cpu_threads(flat, results, checks):
     if BEST_CSR_CPU_THREADS not in flat.columns:
         checks.error(f"The table has no column '{BEST_CSR_CPU_THREADS}'")
         return
-    csr = results[(results["format"] == "CSR") & (results["device"] == "CPU")].copy()
+    # the variant with the test of the padding elements, see SpeedupRatios.Best
+    csr = results[(results["format"] == "CSR") & (results["device"] == "CPU") & ~results[NO_PADDING_TEST]].copy()
     csr["threads"] = csr["launch config"].map(threads)
     csr = csr.dropna(subset=["threads", "time median"])
     best_time = csr.groupby("matrix name")["time median"].transform("min")

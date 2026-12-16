@@ -14,6 +14,8 @@ import html
 
 import pandas as pd
 
+from PaddingTest import NO_PADDING_TEST, split_wide_launch_config
+
 # Table names in the order they are stored and exported
 table_names = ["original", "transposed"]
 
@@ -104,9 +106,13 @@ def export_tables(file_name, tables):
 def get_flat_df(df, transposed):
     """
     Convert the complete table to the flat (long) form: one row per matrix,
-    format, device and launch config, with the columns
+    format, device, launch config and the variant with or without the test of
+    the padding elements, with the columns
 
       - "matrix name", "transposed", "format", "device", "launch config",
+        "no padding test" (True for the variant without the test, whose launch
+        config has the suffix " [no padding test]" in the complete table, see
+        PaddingTest.py),
       - the metrics: "time median" (in seconds), "bandwidth" (in TB/s, as in
         the complete table), "diff.max", ...; the speed-ups
         get the name "speed-up vs <reference>", e.g. "speed-up vs cusparse",
@@ -139,6 +145,10 @@ def get_flat_df(df, transposed):
     results.index = df.index
     flat = results.stack(level=["format", "device", "launch config"], future_stack=True)
     flat = flat.dropna(axis="index", how="all").reset_index(level=["format", "device", "launch config"])
+    # the variant without the test of the padding elements, see PaddingTest.py
+    split = flat["launch config"].map(split_wide_launch_config)
+    flat.insert(flat.columns.get_loc("launch config") + 1, NO_PADDING_TEST, [no_test for _, no_test in split])
+    flat["launch config"] = [launch_config for launch_config, _ in split]
     flat = matrices.join(flat, how="inner")
     return flat.reset_index(drop=True)
 

@@ -10,6 +10,7 @@ and on which vendor library each device is compared with.
 
 import pandas as pd
 
+from PaddingTest import is_wide_without_test
 from VendorLibraries import vendor_format
 
 
@@ -18,14 +19,20 @@ def _min_time_per_matrix(df, device, format_ok):
     Per-matrix minimum of "time median" across all (format, launch_config)
     columns on `device` whose format passes `format_ok` - i.e. the best time
     achievable on that matrix by picking the best launch config (and, when
-    format_ok matches several formats, the best format) from the group.
+    format_ok matches several formats, the best format) from the group. Only
+    the variant with the test of the padding elements is taken, the variant
+    without it (see PaddingTest.py) is compared separately.
 
     Returns None if no matching column exists for this device.
     """
     cols = [
         col
         for col in df.columns
-        if len(col) == 5 and col[1] == device and col[3] == "time median" and format_ok(col[0])
+        if len(col) == 5
+        and col[1] == device
+        and col[3] == "time median"
+        and format_ok(col[0])
+        and not is_wide_without_test(col[2])
     ]
     if not cols:
         return None

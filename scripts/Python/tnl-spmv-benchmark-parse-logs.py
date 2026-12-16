@@ -32,6 +32,7 @@ from LogRecords import (
     write_matrices_list,
 )
 from BenchmarkTable import save_tables, export_tables, export_flat_tables, print_formats_and_launch_configs
+from PaddingTest import REFERENCE as PADDING_TEST_REFERENCE, split_wide_launch_config, with_wide_launch_configs
 from WrongResults import remove_wrong_results
 
 bw_units = "TB/s"
@@ -142,7 +143,8 @@ def get_arg_parser():
         default=[],
         metavar="FILE",
         help="Export the complete tables also in the flat form, one row per matrix, orientation, "
-        "format, device and launch config (see BenchmarkTable.get_flat_df()), to the given files, "
+        "format, device, launch config and variant with or without the test of the padding elements "
+        "(see BenchmarkTable.get_flat_df()), to the given files, "
         "the format is given by the extension: .parquet or .csv",
     )
     return parser
@@ -168,10 +170,14 @@ def add_to_multiindex(mc, format, device, launch_config, launch_configs):
     In both branches, CPU runs with "N threads" launch configs get the
     speed-up and the parallel efficiency ("eff.") w.r.t. the "1 thread" run
     of the same format, if there is one.
+
+    The variant without the test of the padding elements has the launch
+    config with the suffix of PaddingTest.WIDE_SUFFIX and the speed-up vs.
+    the variant with the test ("speed-up", "padding test").
     """
+    base_launch_config, no_padding_test = split_wide_launch_config(launch_config)
     cpu_efficiency_data = []
-    threads = Speedup.cpu_threads_count(launch_config) if device == "CPU" else None
-    if threads is not None and threads > 1 and Speedup.has_single_thread_cpu_run(format, launch_configs):
+    if device == "CPU" and Speedup.cpu_efficiency_threads(format, launch_config, launch_configs) is not None:
         cpu_efficiency_data = ["speed-up", "eff."]
 
     if (format in ["CSR", "Hypre", "Ginkgo"]) and device == "CPU":
@@ -181,6 +187,8 @@ def add_to_multiindex(mc, format, device, launch_config, launch_configs):
         for data in bm_data:
             mc.add_entry([format, "CPU", launch_config, data])
             #print(f"   >>> {format} CPU {launch_config} {data}")
+        if no_padding_test:
+            mc.add_entry([format, "CPU", launch_config, "speed-up", PADDING_TEST_REFERENCE])
     else:
         # Here we add all the other formats
         if (format, device) in launch_configs:
@@ -210,8 +218,8 @@ def add_to_multiindex(mc, format, device, launch_config, launch_configs):
                 if not reference_library_filter(library, device)(format):
                     mc.add_entry([format, device, launch_config, "speed-up", library])
         # Add speedup of CSR Light compared to Light SpMV
-        if format == "CSR" and launch_config == "Light CSR":
-            mc.add_entry([format, device, "Light CSR", "speed-up", "LightSpMV Vector"])
+        if format == "CSR" and base_launch_config == "Light CSR":
+            mc.add_entry([format, device, launch_config, "speed-up", "LightSpMV Vector"])
             #print(f"   >>> {format} {device} {launch_config} speed-up LightSpMV Vector")
 
         # Here we add speed-up comparisons for Binary,Symmetric and Sorted formats
@@ -227,19 +235,21 @@ def add_to_multiindex(mc, format, device, launch_config, launch_configs):
             if "Sorted" in format:
                 mc.add_entry([format, device, launch_config, "speed-up", "non-sorted"])
                 #print(f"   >>> {format} {device} {launch_config} speed-up non-sorted")
-            if (format, launch_config) in legacy_counterparts:
+            if (format, base_launch_config) in legacy_counterparts:
                 mc.add_entry(
                     [
                         format,
                         device,
                         launch_config,
                         "speed-up",
-                        legacy_counterparts[(format, launch_config)],
+                        legacy_counterparts[(format, base_launch_config)],
                     ]
                 )
                 #print(
                 #    f"   >>> {format} {device} {launch_config} speed-up {legacy_counterparts[(format, launch_config)]}"
                 #)
+        if no_padding_test:
+            mc.add_entry([format, device, launch_config, "speed-up", PADDING_TEST_REFERENCE])
 
 
 def get_multiindex(input_df, formats, launch_configs, accelerator_devices):
@@ -448,7 +458,8 @@ def get_accelerator_devices(input_df):
     Get the sorted list of accelerator backends (everything but "CPU") present
     in the "performer" column, e.g. "CUDA", "HIP", "SYCL".
     """
-    return sorted(set(input_df["performer"].unique()) - {"CPU"})
+    # the records of some failed benchmarks (e.g. the matrix cannot be copied to the GPU) have no performer
+    return sorted(set(input_df["performer"].dropna().unique()) - {"CPU"})
 
 
 def get_launch_configs(input_df):
@@ -460,7 +471,8 @@ def get_launch_configs(input_df):
     columns straight from the data via pivot_table).
     """
     launch_configs = {}
-    combinations = input_df[["format", "performer", "launch cfg."]].drop_duplicates()
+    # without the failed benchmarks which have no performer, see get_accelerator_devices()
+    combinations = input_df[["format", "performer", "launch cfg."]].dropna().drop_duplicates()
     for format, device, launch_cfg in combinations.itertuples(index=False):
         launch_configs.setdefault((format, device), []).append(launch_cfg)
     return launch_configs
@@ -557,10 +569,12 @@ def build_tables(args):
             print(f"No results for the {name} matrices.")
             tables[name] = None
             continue
+        # the variant without the test of the padding elements has its own launch configs in the table
+        wide_records = with_wide_launch_configs(records)
         print(f"Building the table for the {name} matrices...")
-        tables[name] = build_table(records, args)
+        tables[name] = build_table(wide_records, args)
         print(f"Checking the table for the {name} matrices...")
-        checks.append(TableChecks.check_table(name, tables[name], records, bandwidth_factor))
+        checks.append(TableChecks.check_table(name, tables[name], wide_records, bandwidth_factor))
         print(f"Verifying the table for the {name} matrices...")
         checks.append(
             TableVerification.verify_table(

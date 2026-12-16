@@ -5,6 +5,7 @@ import pandas as pd
 
 from VendorLibraries import vendor_format
 from FormatFilters import _min_time_per_matrix, reference_libraries, reference_library_filter
+from PaddingTest import REFERENCE as PADDING_TEST_REFERENCE, split_wide_launch_config, wide_launch_config
 
 
 def _missing_columns(df, columns):
@@ -91,12 +92,27 @@ def best_csr_cpu_threads(df):
     return result
 
 
-def has_single_thread_cpu_run(format, launch_configs):
+def has_single_thread_cpu_run(format, launch_configs, no_padding_test=False):
     """
-    Check if the format was run on CPU with one thread, which is the reference
-    for the speed-up and the efficiency of its multi-threaded runs
+    Check if the format was run on CPU with one thread (in the variant with or
+    without the test of the padding elements, see PaddingTest.py), which is
+    the reference for the speed-up and the efficiency of its multi-threaded
+    runs of the same variant
     """
-    return "1 thread" in launch_configs.get((format, "CPU"), [])
+    return wide_launch_config("1 thread", no_padding_test) in launch_configs.get((format, "CPU"), [])
+
+
+def cpu_efficiency_threads(format, launch_config, launch_configs):
+    """
+    The number of threads of a multi-threaded CPU run (launch config of the
+    complete table) which has the run with one thread of the same format and
+    variant to compare with, otherwise None
+    """
+    base, no_padding_test = split_wide_launch_config(launch_config)
+    threads = cpu_threads_count(base)
+    if threads is None or threads == 1 or not has_single_thread_cpu_run(format, launch_configs, no_padding_test):
+        return None
+    return threads
 
 
 """
@@ -116,19 +132,19 @@ class Speedup:
         """
         Compute speed-up and parallel efficiency of the multi-threaded CPU runs
         of every format/library (TNL CSR, Hypre, Ginkgo, ...) - always w.r.t.
-        the single-threaded run of the same format
+        the single-threaded run of the same format and of the same variant with
+        or without the test of the padding elements
         """
         for format in self.formats:
-            if not has_single_thread_cpu_run(format, self.launch_configs):
-                continue
-            for launch_config in self.launch_configs[(format, "CPU")]:
-                threads = cpu_threads_count(launch_config)
-                if threads is None or threads == 1:
+            for launch_config in self.launch_configs.get((format, "CPU"), []):
+                threads = cpu_efficiency_threads(format, launch_config, self.launch_configs)
+                if threads is None:
                     continue
+                single_thread = wide_launch_config("1 thread", split_wide_launch_config(launch_config)[1])
                 print(f"Processing {format} CPU {launch_config}")
                 divide_columns(
                     self.df,
-                    (format, "CPU", "1 thread", "time median", ""),
+                    (format, "CPU", single_thread, "time median", ""),
                     (format, "CPU", launch_config, "time median", ""),
                     (format, "CPU", launch_config, "speed-up", ""),
                 )
@@ -213,14 +229,15 @@ class Speedup:
         """
         if "LightSpMV Vector" in self.formats:
             for device in self.accelerator_devices:
-                if ("CSR", device) in self.launch_configs:
-                    if "Light CSR" in self.launch_configs[("CSR", device)]:
-                        divide_columns(
-                            self.df,
-                            ("CSR", device, "Light CSR", "bandwidth", ""),
-                            ("LightSpMV Vector", device, "Default", "bandwidth", ""),
-                            ("CSR", device, "Light CSR", "speed-up", "LightSpMV Vector"),
-                        )
+                for launch_config in self.launch_configs.get(("CSR", device), []):
+                    if split_wide_launch_config(launch_config)[0] != "Light CSR":
+                        continue
+                    divide_columns(
+                        self.df,
+                        ("CSR", device, launch_config, "bandwidth", ""),
+                        ("LightSpMV Vector", device, "Default", "bandwidth", ""),
+                        ("CSR", device, launch_config, "speed-up", "LightSpMV Vector"),
+                    )
 
     def compute_binary_speedup(self):
         """
@@ -281,9 +298,10 @@ class Speedup:
             for device in self.accelerator_devices:
                 if (format, device) in self.launch_configs:
                     for launch_config in self.launch_configs[(format, device)]:
-                        if not self.legacy_counterparts.get((format, launch_config)):
+                        base = split_wide_launch_config(launch_config)[0]
+                        if not self.legacy_counterparts.get((format, base)):
                             continue
-                        legacy_format = self.legacy_counterparts[(format, launch_config)]
+                        legacy_format = self.legacy_counterparts[(format, base)]
                         if legacy_format in self.formats:
                             if (format, device) in self.launch_configs and (
                                 legacy_format,
@@ -302,6 +320,24 @@ class Speedup:
                                     ),
                                 )
 
+    def compute_padding_test_speedup(self):
+        """
+        Compute speed-up of the variant without the test of the padding
+        elements compared to the same format, device and launch config with
+        the test (see PaddingTest.py)
+        """
+        for (format, device), launch_configs in self.launch_configs.items():
+            for launch_config in launch_configs:
+                base, no_padding_test = split_wide_launch_config(launch_config)
+                if not no_padding_test:
+                    continue
+                divide_columns(
+                    self.df,
+                    (format, device, base, "time median", ""),
+                    (format, device, launch_config, "time median", ""),
+                    (format, device, launch_config, "speed-up", PADDING_TEST_REFERENCE),
+                )
+
     def compute_speedup(self):
 
         self.compute_cpu_efficiency()
@@ -313,4 +349,5 @@ class Speedup:
         self.compute_symmetric_speedup()
         self.compute_sorted_speedup()
         self.compute_legacy_speedup()
+        self.compute_padding_test_speedup()
         return self.df

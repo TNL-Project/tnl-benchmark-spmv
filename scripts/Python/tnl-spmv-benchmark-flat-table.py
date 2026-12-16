@@ -3,13 +3,14 @@
 """
 Parse the log files from the SpMV benchmarks and write the results with all
 speed-ups as one flat table to a Parquet or CSV file: one row per matrix,
-orientation (original or transposed), format, device and launch config, with
-the columns
+orientation (original or transposed), format, device, launch config and the
+variant with or without the test of the padding elements, with the columns
 
   - "matrix name", "transposed", the properties of the matrix ("rows",
     "nonzeros", "symmetric", the statistics of MatrixStatColumns.py, ...) and
     "best CSR CPU threads", repeated on all rows of the matrix,
-  - "format", "device", "launch config",
+  - "format", "device", "launch config", "no padding test" (True for the
+    variant without the test, see PaddingTest.py),
   - the measured values "bandwidth" (in TB/s), "time median" (in seconds) and
     "diff.max" (the difference from the CSR result on the CPU),
   - the derived values defined by RATIOS in SpeedupRatios.py, e.g.
@@ -28,6 +29,7 @@ import pandas as pd
 
 from LogRecords import load_matrix_info, parse_input_files, resolve_duplicates, symmetry_columns, write_matrices_list
 from MatrixStatColumns import MATRIX_STAT_COLUMNS
+from PaddingTest import NO_PADDING_TEST
 from SpeedupRatios import KEY, RATIOS, expected_ratios, records_table, threads
 from WrongResults import remove_wrong_results
 
@@ -128,7 +130,8 @@ def best_csr_cpu_threads(results):
     """
     The number of threads of the best time of TNL CSR on the CPU of each matrix
     """
-    csr = results[(results["format"] == "CSR") & (results["device"] == "CPU")].copy()
+    # the variant with the test of the padding elements, see SpeedupRatios.Best
+    csr = results[(results["format"] == "CSR") & (results["device"] == "CPU") & ~results[NO_PADDING_TEST]].copy()
     csr["threads"] = csr["launch config"].map(threads)
     csr = csr.dropna(subset=["threads", "time median"])
     best = csr.loc[csr.groupby("matrix name", sort=False)["time median"].idxmin()]
@@ -160,7 +163,9 @@ def flat_table(records, transposed):
     properties = properties.reset_index()
 
     table = properties.merge(table, on="matrix name", how="inner")
-    return table[list(properties.columns) + ["format", "device", "launch config"] + MEASURED + ratio_columns]
+    return table[
+        list(properties.columns) + ["format", "device", "launch config", NO_PADDING_TEST] + MEASURED + ratio_columns
+    ]
 
 
 def fill_transposed(table):
