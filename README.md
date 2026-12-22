@@ -304,7 +304,7 @@ by scripts working on this table, preferably on its flat form (see
 
    The flat table has one row per matrix, orientation, format, device,
    launch configuration and variant with or without the test of the padding
-   elements for which there is a result, with the columns
+   elements for which there is a result or a failed benchmark, with the columns
 
    - `matrix name`, `transposed`, `format`, `device` (`CPU`, `CUDA`, `HIP`),
      `launch config` (without the suffix ` [no padding test]`),
@@ -319,7 +319,11 @@ by scripts working on this table, preferably on its flat form (see
      `symmetric`, `structurally symmetric` and the statistics written by
      `tnl-benchmark-spmv-matrix-info`) and `best CSR CPU threads`, the
      number of threads of the best time of CSR on the CPU, repeated on all
-     rows of the matrix.
+     rows of the matrix,
+   - `error`: the message of a failed benchmark (e.g. an overflow of the
+     indexes or a matrix which does not fit into the memory), whose row has
+     no values, empty for the other rows; the failed benchmarks without the
+     format, the device or the launch configuration are left out.
 
    It can be loaded by `pandas.read_parquet("spmv-table.parquet")`.
 
@@ -340,6 +344,16 @@ by scripts working on this table, preferably on its flat form (see
    except that the columns without any value, e.g. the speed-ups compared
    to the legacy formats which are not in the logs, are left out.
 
+   The scripts below read the flat table (`.parquet` or `.csv`) instead
+   of the stored complete table too: they build the complete table from
+   it by [FlatTable.py](./scripts/Python/FlatTable.py), with the same
+   rows, columns and values (see
+   [tests/test_complete_table.py](./scripts/Python/tests/test_complete_table.py)).
+   The flat tables written before the column `error` was added have no rows
+   of the failed benchmarks, so the complete table built from them lacks
+   the launch configurations of the benchmarks which failed on all
+   matrices; they have no values in the complete table either.
+
 2. [tnl-spmv-benchmark-analysis-tables.py](./scripts/Python/tnl-spmv-benchmark-analysis-tables.py)
    loads the stored table and writes the tables analyzing the results (see
    [AnalysisTables.py](./scripts/Python/AnalysisTables.py)), each as HTML,
@@ -352,6 +366,7 @@ by scripts working on this table, preferably on its flat form (see
    implementation (`winners-by-size-margin-10`):
 
        ./tnl-spmv-benchmark-analysis-tables.py -i spmv-benchmark-table.pkl -o spmv-benchmark-report
+       ./tnl-spmv-benchmark-analysis-tables.py -i spmv-table.parquet -o spmv-benchmark-report
 
 3. [poster-sc2026/tnl-spmv-benchmark-poster-graphs.py](./scripts/Python/poster-sc2026/tnl-spmv-benchmark-poster-graphs.py)
    draws the charts of the poster at SC2026 to the output directory
@@ -360,6 +375,7 @@ by scripts working on this table, preferably on its flat form (see
    for the poster:
 
        ./poster-sc2026/tnl-spmv-benchmark-poster-graphs.py -i spmv-benchmark-table.pkl -o spmv-benchmark-poster
+       ./poster-sc2026/tnl-spmv-benchmark-poster-graphs.py -i spmv-table.parquet -o spmv-benchmark-poster
 
    The charts include the performance profiles (Dolan-Moré) of TNL CSR, Hypre and Ginkgo on
      the CPU for each number of threads, the heatmap of the fastest library,

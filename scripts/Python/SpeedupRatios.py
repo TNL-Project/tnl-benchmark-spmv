@@ -242,14 +242,27 @@ def is_reference_solution(format, device):
 
 
 KEY = ["matrix name", "format", "device", "launch config", NO_PADDING_TEST]
+
+# the message of a failed benchmark in the logs and in the flat table
+ERROR = "error"
 # the columns of a result given by the subject (see Result)
 RESULT_COLUMNS = ["format", "device", "launch config", NO_PADDING_TEST]
 
 
-def records_table(records, bandwidth_factor):
+def failed(table):
+    """
+    Boolean Series: True for the rows of records_table(..., with_error=True)
+    of the failed benchmarks which can be put to the table, i.e. those with
+    the format, the device and the launch config
+    """
+    return table[ERROR].notna() & table[["format", "device", "launch config"]].notna().all(axis="columns")
+
+
+def records_table(records, bandwidth_factor, with_error=False):
     """
     The records in the form of the flat table: one row per KEY with the
-    measured values
+    measured values and with_error also with the message of the failed
+    benchmarks (ERROR, empty for the others)
     """
     table = pd.DataFrame(
         {
@@ -265,10 +278,23 @@ def records_table(records, bandwidth_factor):
             else np.nan,
         }
     )
-    table = table[~table["format"].map(is_excluded_format)]
+    if with_error:
+        error = records[ERROR] if ERROR in records.columns else pd.Series(np.nan, index=records.index)
+        # the records of the benchmarks which did not fail have no message or an empty one
+        table[ERROR] = error.replace("", np.nan).to_numpy()
+    table = table[~table["format"].astype(str).map(is_excluded_format)]
     reference = [is_reference_solution(f, d) for f, d in zip(table["format"], table["device"])]
     table.loc[reference, "diff.max"] = np.nan
     return table.reset_index(drop=True)
+
+
+def errors_table(records):
+    """
+    The failed benchmarks of the records (see failed()): one row per KEY with
+    the message (ERROR)
+    """
+    table = records_table(records, 1.0, with_error=True)
+    return table.loc[failed(table), KEY + [ERROR]].reset_index(drop=True)
 
 
 def _resolve(field, subjects, name):

@@ -14,7 +14,11 @@ variant with or without the test of the padding elements, with the columns
   - the measured values "bandwidth" (in TB/s), "time median" (in seconds) and
     "diff.max" (the difference from the CSR result on the CPU),
   - the derived values defined by RATIOS in SpeedupRatios.py, e.g.
-    "speed-up vs cusparse", "speed-up vs CSR CPU", "speed-up" and "eff."
+    "speed-up vs cusparse", "speed-up vs CSR CPU", "speed-up" and "eff.",
+  - "error": the message of a failed benchmark (e.g. an overflow of the
+    indexes or the matrix does not fit into the memory), whose row has no
+    values, empty for the others; the records of the failed benchmarks
+    without the format, the device or the launch config are left out.
 
 This is a simpler alternative of tnl-spmv-benchmark-parse-logs.py, which
 builds the same table (see its --flat-export) through the wide table with
@@ -30,7 +34,7 @@ import pandas as pd
 from LogRecords import load_matrix_info, parse_input_files, resolve_duplicates, symmetry_columns, write_matrices_list
 from MatrixStatColumns import MATRIX_STAT_COLUMNS
 from PaddingTest import NO_PADDING_TEST
-from SpeedupRatios import KEY, RATIOS, expected_ratios, records_table, threads
+from SpeedupRatios import ERROR, KEY, RATIOS, expected_ratios, failed, records_table, threads
 from WrongResults import remove_wrong_results
 
 # the logs store the bandwidth in GB/s
@@ -142,11 +146,13 @@ def flat_table(records, transposed):
     """
     The flat table of the records of one orientation of the matrices
     """
-    results = records_table(records, BANDWIDTH_FACTOR)
-    # e.g. a failed benchmark, it has no values to show
-    results = results.dropna(subset=MEASURED, how="all").reset_index(drop=True)
+    results = records_table(records, BANDWIDTH_FACTOR, with_error=True)
+    # the failed benchmarks have no values, only the message, the records
+    # without both are left out
+    results = results[results[MEASURED].notna().any(axis="columns") | failed(results)].reset_index(drop=True)
+    measured = results[~failed(results)].drop(columns=ERROR)
 
-    ratios = expected_ratios(results)
+    ratios = expected_ratios(measured)
     # the derived columns in the order of RATIOS, the speed-ups vs. the legacy formats by their names
     position = {ratio.description: i for i, ratio in enumerate(RATIOS)}
     columns = ratios[["column", "description"]].drop_duplicates()
@@ -158,13 +164,17 @@ def flat_table(records, transposed):
     table = results.merge(ratios[ratio_columns].reset_index(), on=KEY, how="left")
 
     properties = matrix_properties(records)
-    properties = properties.join(best_csr_cpu_threads(results), how="left")
+    properties = properties.join(best_csr_cpu_threads(measured), how="left")
     properties.insert(0, "transposed", transposed)
     properties = properties.reset_index()
 
     table = properties.merge(table, on="matrix name", how="inner")
     return table[
-        list(properties.columns) + ["format", "device", "launch config", NO_PADDING_TEST] + MEASURED + ratio_columns
+        list(properties.columns)
+        + ["format", "device", "launch config", NO_PADDING_TEST]
+        + MEASURED
+        + ratio_columns
+        + [ERROR]
     ]
 
 
@@ -212,11 +222,13 @@ def build_flat_table(args):
             print(f"No results for the {name} matrices.")
             continue
         table = flat_table(part, transposed)
+        # the matrices with the results, not only with the failed benchmarks
+        with_results = set(table.loc[table[ERROR].isna(), "matrix name"])
         print(
             f"The {name} matrices: {part['matrix name'].nunique()} in the logs, "
-            f"{table['matrix name'].nunique()} with results in the table"
+            f"{len(with_results)} with results in the table"
         )
-        missing = sorted(set(part["matrix name"]) - set(table["matrix name"]))
+        missing = sorted(set(part["matrix name"]) - with_results)
         if missing:
             print(f"WARNING: {len(missing)} {name} matrices have no results in the logs: {', '.join(missing)}")
         tables.append(table)
@@ -234,7 +246,8 @@ def print_summary(table):
     for transposed, part in table.groupby("transposed"):
         print(
             f"Table for the {'transposed' if transposed else 'original'} matrices: "
-            f"{part['matrix name'].nunique()} matrices, {len(part.index)} rows"
+            f"{part['matrix name'].nunique()} matrices, {len(part.index)} rows, "
+            f"{part[ERROR].notna().sum()} of them of the failed benchmarks"
         )
 
 

@@ -24,7 +24,8 @@ def get_arg_parser():
         default="spmv-benchmark-table.pkl",
         metavar="FILE",
         help="Binary (pickle) file with the complete table written by "
-        "tnl-spmv-benchmark-parse-logs.py (default: spmv-benchmark-table.pkl)",
+        "tnl-spmv-benchmark-parse-logs.py, or the flat table (.parquet or .csv) written by "
+        "tnl-spmv-benchmark-flat-table.py or by --flat-export (default: spmv-benchmark-table.pkl)",
     )
     parser.add_argument(
         "-o",

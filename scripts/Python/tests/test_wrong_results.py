@@ -162,6 +162,11 @@ def test_flat_table_has_no_wrong_results(tmp_path):
         ["-i", log, "--matrix-info", matrix_info, "--wrong-results-report", str(tmp_path / "wrong.txt")]
     )
     table = module.build_flat_table(args)
-    # a failed benchmark has no values to show, it is not in the table anyway
-    expected = {(r[0], r[2], r[3]) for r in RECORDS if not r[6] and r[4] is not None}
+    expected = {(r[0], r[2], r[3]) for r in RECORDS if not r[6]}
     assert set(zip(table["matrix name"], table["format"], table["launch config"])) == expected
+    # a failed benchmark has only the message, no values
+    failed = {(r[0], r[2], r[3]) for r in RECORDS if r[4] is None}
+    is_failed = table["error"].notna()
+    assert set(zip(*(table.loc[is_failed, c] for c in ["matrix name", "format", "launch config"]))) == failed
+    assert (table.loc[is_failed, "error"] == "Unable to create the matrix: failed to allocate memory").all()
+    assert table.loc[is_failed, ["time median", "bandwidth", "diff.max"]].isna().all().all()
