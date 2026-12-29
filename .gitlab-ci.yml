@@ -1,8 +1,12 @@
 default:
-  image: "registry.gitlab.com/tnl-project/container-images/archlinux-tnl-cuda:latest"
+  interruptible: true
+  id_tokens:
+    # generate auth token for Jacamar CI executor on GPX cluster
+    JACAMAR_ID_TOKEN:
+      aud: https://gitlab.com
   tags:
-    - docker
-    - nvidia
+    - slurm
+  image: "registry.gitlab.com/tnl-project/container-images/archlinux-tnl-cuda:latest"
   before_script:
     # make sure that $PATH and other essential variables are set correctly
     - source /etc/profile
@@ -10,6 +14,9 @@ default:
     - export CTEST_OUTPUT_ON_FAILURE=1
     - export CTEST_PARALLEL_LEVEL=4
     - export OMP_NUM_THREADS=4
+
+variables:
+  SCHEDULER_PARAMETERS: "--gres=gpu:1"
 
 stages:
   - build
